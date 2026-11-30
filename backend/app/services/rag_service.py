@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 import logging
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Set
 
 from app.core.config import get_settings
 from app.services.embedding_service import embedding_service
@@ -8,6 +9,38 @@ from app.services.vector_store_service import VectorStoreService, vector_store_s
 
 
 logger = logging.getLogger(__name__)
+
+_ADMIN_NOISE_RE = re.compile(
+    r"\b(fax\s*[:\-]|tel\s*[:\.\-]|e-?mail\s*[:\-]|isbn\b|acknowledg(e)?ments|table\s+of\s+contents|steering\s+committee|working\s+group\s+members)\b",
+    re.I,
+)
+
+
+def _token_shingles(text: str, n: int = 3) -> Set[str]:
+    words = re.findall(r"[a-z0-9]+", text.lower())
+    if len(words) < n:
+        return set(words)
+    return {" ".join(words[i : i + n]) for i in range(len(words) - n + 1)}
+
+
+def _is_substantially_overlapping(shingles: Set[str], existing_shingles: List[Set[str]], threshold: float = 0.50) -> bool:
+    if not shingles:
+        return False
+    for prev in existing_shingles:
+        if not prev:
+            continue
+        inter = len(shingles & prev)
+        union = len(shingles | prev)
+        if union > 0 and (inter / union) >= threshold:
+            return True
+    return False
+
+
+def _is_administrative_noise(text: str) -> bool:
+    """Reject front-matter/directory chunks dominated by phone/fax/committee lists."""
+    matches = len(_ADMIN_NOISE_RE.findall(text))
+    phone_count = len(re.findall(r"\b\d{3,5}[-\s]\d{6,8}\b", text))
+    return matches >= 2 or phone_count >= 2
 
 
 @dataclass
@@ -81,10 +114,10 @@ class RagService:
             )
 
         query_vec = self._embedder.embed_query(cleaned)
-        raw_hits = self._store.search(query_vec, top_k=max(k * 3, 12))
+        raw_hits = self._store.search(query_vec, top_k=max(k * 5, 20))
 
         selected: List[RetrievedSource] = []
-        seen_signatures: set[str] = set()
+        selected_shingles: List[Set[str]] = []
         per_doc_counts: Dict[str, int] = {}
         total_chars = 0
 
@@ -93,13 +126,13 @@ class RagService:
                 continue
 
             text = str(meta.get("text") or "").strip()
-            if not text:
+            if not text or _is_administrative_noise(text):
                 continue
 
-            # Deduplicate near-identical snippets and cap same-doc dominance for diverse grounding
-            sig = " ".join(text.lower().split())[:140]
-            if sig in seen_signatures:
+            shingles = _token_shingles(text)
+            if _is_substantially_overlapping(shingles, selected_shingles):
                 continue
+
             doc_id = str(meta.get("doc_id") or "")
             if per_doc_counts.get(doc_id, 0) >= 2 and len(raw_hits) > k:
                 continue
@@ -107,7 +140,7 @@ class RagService:
             if total_chars + len(text) > max_context_chars and selected:
                 break
 
-            seen_signatures.add(sig)
+            selected_shingles.append(shingles)
             per_doc_counts[doc_id] = per_doc_counts.get(doc_id, 0) + 1
             source_id = f"S{len(selected) + 1}"
             selected.append(

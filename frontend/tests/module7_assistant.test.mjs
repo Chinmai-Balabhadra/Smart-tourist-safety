@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import ReactMarkdown from "react-markdown";
 
 import {
   buildBoundedHistory,
@@ -95,4 +98,34 @@ test("Module 7 API calls enforce credentials, CSRF headers, and 401 unauthorized
     globalThis.document = originalDocument;
     setUnauthorizedHandler(null);
   }
+});
+
+test("Markdown rendering formats headings/lists safely and blocks XSS/unsafe links", () => {
+  const md = [
+    "## Landslide Precautions",
+    "",
+    "- **Evacuate** immediately [S1]",
+    "- *Stay alert* for cracks",
+    "- [Unsafe Link](javascript:alert(1))",
+    "- <script>alert('xss')</script>",
+  ].join("\n");
+
+  const safeUrlTransform = (url) => {
+    try {
+      const p = new URL(url);
+      return p.protocol === "http:" || p.protocol === "https:" ? p.href : "";
+    } catch {
+      return "";
+    }
+  };
+
+  const html = renderToStaticMarkup(
+    React.createElement(ReactMarkdown, { urlTransform: safeUrlTransform }, md),
+  );
+  assert.match(html, /<h2>Landslide Precautions<\/h2>/);
+  assert.match(html, /<strong>Evacuate<\/strong>/);
+  assert.match(html, /<em>Stay alert<\/em>/);
+  assert.match(html, /\[S1\]/);
+  assert.doesNotMatch(html, /javascript:alert/);
+  assert.doesNotMatch(html, /<script>/);
 });

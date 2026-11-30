@@ -421,7 +421,10 @@ export default function AdminDashboardPage() {
             </div>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
               <p className="text-xs text-slate-500">Embedding Model</p>
-              <p className="mt-1 truncate font-mono text-xs font-semibold text-slate-900">
+              <p
+                title={kbSummary.embedding_model}
+                className="mt-1 break-all font-mono text-xs font-semibold text-slate-900"
+              >
                 {kbSummary.embedding_model}
               </p>
             </div>

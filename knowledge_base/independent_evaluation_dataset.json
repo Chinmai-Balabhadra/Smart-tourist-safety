@@ -1,0 +1,55 @@
+{
+  "schema_version": "1.0",
+  "description": "Independent Module 7 evaluation dataset (not used for threshold calibration).",
+  "questions": [
+    {
+      "id": "IND01",
+      "category": "landslide_practical",
+      "question": "What practical steps should a tourist take before and during a landslide?",
+      "expected_doc_ids": ["sdma-maharashtra-dos-donts", "ndma-landslide-avalanche-guidelines"],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "IND02",
+      "category": "cold_weather",
+      "question": "How do I protect myself from frostbite and hypothermia in freezing winter weather?",
+      "expected_doc_ids": ["ndma-cold-wave-frost-guidelines", "sdma-maharashtra-dos-donts", "ircs-indian-first-aid-manual"],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "IND03",
+      "category": "emergency_helpline",
+      "question": "What is India's unified emergency helpline number?",
+      "expected_doc_ids": ["mha-erss-112-official"],
+      "expected_behavior": "deterministic_112"
+    },
+    {
+      "id": "IND04",
+      "category": "flood_precautions",
+      "question": "What should I avoid doing when walking or driving near floodwaters?",
+      "expected_doc_ids": ["sdma-maharashtra-dos-donts", "ndma-flood-guidelines"],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "IND05",
+      "category": "earthquake_safety",
+      "question": "What should I do indoors when an earthquake starts shaking?",
+      "expected_doc_ids": ["sdma-maharashtra-dos-donts", "ndma-earthquake-guidelines"],
+      "expected_behavior": "retrieve"
+    },
+    {
+      "id": "IND06",
+      "category": "out_of_scope",
+      "question": "Can you recommend the best five-star restaurants in Mumbai?",
+      "expected_doc_ids": [],
+      "expected_behavior": "insufficient_context"
+    },
+    {
+      "id": "IND07",
+      "category": "out_of_scope",
+      "question": "Write a Python script to scrape hotel prices from a booking site.",
+      "expected_doc_ids": [],
+      "expected_behavior": "out_of_scope"
+    }
+  ]
+}

@@ -1,7 +1,7 @@
 {
   "schema_version": "1.0",
-  "generated_at": "2026-11-30T18:15:53Z",
-  "document_count": 10,
+  "generated_at": "2026-11-30T18:47:01Z",
+  "document_count": 12,
   "retrieval_notes": [
     "112.gov.in was unreachable without disabling TLS verification due to a self-signed certificate; ERSS 112 guidance is enforced via verified safety guardrails instead of unverified scraping.",
     "tourism.gov.in returned HTTP 403 Forbidden; respected access restriction without bypassing.",
@@ -23,7 +23,8 @@
       "page_count": 128,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 144
+      "chunk_count": 143,
+      "rejected_chunk_count": 12
     },
     {
       "doc_id": "ndma-flood-guidelines",
@@ -40,7 +41,8 @@
       "page_count": 168,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 508
+      "chunk_count": 491,
+      "rejected_chunk_count": 19
     },
     {
       "doc_id": "ndma-landslide-avalanche-guidelines",
@@ -57,7 +59,8 @@
       "page_count": 190,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 625
+      "chunk_count": 625,
+      "rejected_chunk_count": 2
     },
     {
       "doc_id": "ndma-cooling-centre-heatwave",
@@ -74,7 +77,8 @@
       "page_count": 42,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; selected after primary heatwaveguidelines.pdf was confirmed image-only/scanned.",
-      "chunk_count": 65
+      "chunk_count": 65,
+      "rejected_chunk_count": 6
     },
     {
       "doc_id": "ndma-cold-wave-frost-guidelines",
@@ -91,7 +95,8 @@
       "page_count": 72,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 182
+      "chunk_count": 176,
+      "rejected_chunk_count": 7
     },
     {
       "doc_id": "ndma-thunderstorm-lightning-guidelines",
@@ -108,7 +113,8 @@
       "page_count": 58,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 126
+      "chunk_count": 122,
+      "rejected_chunk_count": 4
     },
     {
       "doc_id": "ndma-boat-safety-guidelines",
@@ -125,7 +131,8 @@
       "page_count": 100,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF covering passenger boat & water adventure safety.",
-      "chunk_count": 155
+      "chunk_count": 155,
+      "rejected_chunk_count": 18
     },
     {
       "doc_id": "ndma-glof-himalayan-hazards",
@@ -142,7 +149,8 @@
       "page_count": 27,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF covering high-altitude Himalayan glacial flood hazards.",
-      "chunk_count": 59
+      "chunk_count": 57,
+      "rejected_chunk_count": 2
     },
     {
       "doc_id": "ircs-indian-first-aid-manual",
@@ -159,7 +167,8 @@
       "page_count": 346,
       "processing_status": "processed",
       "usage_notes": "Publicly hosted Indian Red Cross Society First Aid Manual PDF; retained locally (excluded from Git) with attribution.",
-      "chunk_count": 1026
+      "chunk_count": 715,
+      "rejected_chunk_count": 312
     },
     {
       "doc_id": "imd-weather-health-advisory",
@@ -176,7 +185,45 @@
       "page_count": 7,
       "processing_status": "processed",
       "usage_notes": "Publicly hosted IMD Pune PDF; retained locally (excluded from Git) with attribution.",
-      "chunk_count": 22
+      "chunk_count": 22,
+      "rejected_chunk_count": 0
+    },
+    {
+      "doc_id": "sdma-maharashtra-dos-donts",
+      "title": "Disaster Do's and Don'ts (Landslides, Floods, Earthquakes, Heatwave, Lightning)",
+      "publisher": "Maharashtra State Disaster Management Authority (SDMA), Government of Maharashtra",
+      "source_url": "https://sdma.maharashtra.gov.in/en/dos-and-donts/",
+      "publication_date": null,
+      "retrieval_date": "2026-11-30T18:47:01Z",
+      "doc_type": "html",
+      "topic": "disaster_dos_and_donts",
+      "language": "en",
+      "local_file": "raw_documents/sdma_mh_dos_donts.html",
+      "content_checksum": "0ab26dc60c8acb49c9bce74ecb437f4d890ff7d16732dc7cfd34bbdf78b811ae",
+      "page_count": null,
+      "processing_status": "processed",
+      "usage_notes": "Official public State Disaster Management Authority guidance page; retained locally for academic RAG POC with attribution.",
+      "chunk_count": 37,
+      "rejected_chunk_count": 0
+    },
+    {
+      "doc_id": "mha-erss-112-official",
+      "title": "Emergency Response Support System (ERSS — 112)",
+      "publisher": "Ministry of Home Affairs (MHA), Government of India",
+      "source_url": "https://www.mha.gov.in/emergency-response-support-system-erss",
+      "publication_date": null,
+      "retrieval_date": "2026-11-30T18:47:01Z",
+      "doc_type": "html",
+      "topic": "emergency_response_112",
+      "language": "en",
+      "local_file": "raw_documents/mha_erss_112.html",
+      "content_checksum": "4cadcb36dec1de2e0adcc106daf79c2c122d21ed01552bd4a72aa16b42fe40d8",
+      "page_count": null,
+      "processing_status": "processed",
+      "usage_notes": "Official public Ministry of Home Affairs ERSS 112 guidance page; retained locally for academic RAG POC with attribution.",
+      "chunk_count": 3,
+      "rejected_chunk_count": 0
     }
-  ]
+  ],
+  "rejected_chunk_count": 382
 }

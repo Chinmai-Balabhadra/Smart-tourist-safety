@@ -45,45 +45,73 @@ class _HtmlTextExtractor(HTMLParser):
 
     def __init__(self) -> None:
         super().__init__()
-        self._skip_depth = 0
         self._parts: List[str] = []
 
-    def handle_starttag(self, tag: str, attrs: Any) -> None:
-        t = tag.lower()
-        if t in ("script", "style", "noscript", "nav", "header", "footer", "aside"):
-            self._skip_depth += 1
-            return
-        if self._skip_depth > 0:
-            self._skip_depth += 1
-
     def handle_endtag(self, tag: str) -> None:
-        if self._skip_depth > 0:
-            self._skip_depth -= 1
-            return
         if tag.lower() in ("p", "li", "h1", "h2", "h3", "h4", "div", "tr", "br"):
             self._parts.append("\n")
 
     def handle_data(self, data: str) -> None:
-        if self._skip_depth > 0:
-            return
         stripped = data.strip()
-        if stripped:
+        if stripped and "does not support javascript" not in stripped.lower():
             self._parts.append(stripped + " ")
 
     def get_text(self) -> str:
         return "".join(self._parts)
 
 
+def _strip_html_chrome(raw_html: str) -> str:
+    """Remove HTML comments, scripts, styles, and navigation chrome safely."""
+    cleaned = re.sub(r"<!--.*?-->", " ", raw_html, flags=re.S)
+    cleaned = re.sub(
+        r"<(script|style|noscript|nav|header|footer|aside)\b[^>]*>.*?</\1>",
+        " ",
+        cleaned,
+        flags=re.S | re.I,
+    )
+    return cleaned
+
+
+_CONTROL_AND_PUA_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\ufffd\uf000-\uf8ff]")
+
+
 def normalize_text(raw: str) -> str:
-    """Normalize line breaks and whitespace without removing meaningful safety instructions."""
+    """Normalize whitespace and strip unwanted control/PUA glyphs while preserving valid Unicode."""
     if not raw:
         return ""
-    text = raw.replace("\r\n", "\n").replace("\r", "\n").replace("\x00", "")
+    text = raw.replace("\r\n", "\n").replace("\r", "\n")
+    text = _CONTROL_AND_PUA_RE.sub(" ", text)
     # Collapse hyphenated line breaks from PDF column wrapping
     text = re.sub(r"(\w)-\n(\w)", r"\1\2", text)
     lines = [re.sub(r"[ \t]+", " ", ln).strip() for ln in text.splitlines()]
     non_empty = [ln for ln in lines if ln]
     return "\n".join(non_empty)
+
+
+def is_corrupted_or_unusable_chunk(text: str) -> bool:
+    """Detect severely garbled PDF extraction, dot-leader TOCs, or pure front-matter blocks."""
+    cleaned = text.strip()
+    if len(cleaned) < 40:
+        return True
+
+    # Reject table-of-contents dot leaders (e.g. "Chapter 1 ........... 14")
+    if cleaned.count("....") >= 3 or len(re.findall(r"\.{4,}", cleaned)) >= 2:
+        return True
+
+    # Reject severely garbled text where letters/spaces are overwhelmed by symbols/digits
+    alpha_chars = sum(1 for ch in cleaned if ch.isalpha())
+    total_non_space = sum(1 for ch in cleaned if not ch.isspace())
+    if total_non_space == 0 or (alpha_chars / total_non_space) < 0.45:
+        return True
+
+    # Reject broken single-character PDF glyph spacing (e.g. "b o a t  s a f e t y")
+    words = cleaned.split()
+    if len(words) >= 12:
+        single_char_words = sum(1 for w in words if len(w) == 1 and w.isalpha())
+        if (single_char_words / len(words)) > 0.35:
+            return True
+
+    return False
 
 
 def _remove_repeated_pdf_boilerplate(pages: List[ExtractedPage]) -> List[ExtractedPage]:
@@ -144,7 +172,7 @@ def extract_document_pages(file_path: Path, doc_type: str) -> Tuple[List[Extract
     if dtype in ("html", "htm"):
         raw_html = file_path.read_text(encoding="utf-8", errors="ignore")
         parser = _HtmlTextExtractor()
-        parser.feed(raw_html)
+        parser.feed(_strip_html_chrome(raw_html))
         norm = normalize_text(parser.get_text())
         if len(norm) < 50:
             return [], "scanned_or_empty"
@@ -182,8 +210,9 @@ def chunk_extracted_pages(
     chunk_size: int,
     chunk_overlap: int,
     tokenizer: Optional[Any] = None,
+    rejected_counter: Optional[List[int]] = None,
 ) -> List[ProcessedChunk]:
-    """Split extracted pages into deterministic, metadata-preserving chunks."""
+    """Split extracted pages into deterministic, metadata-preserving chunks, filtering corrupted text."""
     splitter = _build_text_splitter(chunk_size, chunk_overlap, tokenizer=tokenizer)
     chunks: List[ProcessedChunk] = []
 
@@ -191,7 +220,9 @@ def chunk_extracted_pages(
         pieces = splitter.split_text(page.text)
         for idx, piece in enumerate(pieces):
             clean_piece = piece.strip()
-            if len(clean_piece) < 30:
+            if is_corrupted_or_unusable_chunk(clean_piece):
+                if rejected_counter is not None:
+                    rejected_counter[0] += 1
                 continue
             page_tag = f"p{page.page_number}" if page.page_number is not None else "p0"
             chunk_id = f"{doc_meta['doc_id']}::{page_tag}::c{idx:04d}"
@@ -239,6 +270,7 @@ class DocumentIngestionService:
         seen_checksums: set[str] = set()
         all_chunks: List[ProcessedChunk] = []
         updated_docs: List[Dict[str, Any]] = []
+        total_rejected_chunks = 0
 
         for doc in manifest.get("documents", []):
             doc_copy = dict(doc)
@@ -278,15 +310,19 @@ class DocumentIngestionService:
                 encoding="utf-8",
             )
 
+            rejected_counter = [0]
             doc_chunks = chunk_extracted_pages(
                 doc_meta=doc_copy,
                 pages=pages,
                 chunk_size=settings.rag_chunk_size,
                 chunk_overlap=settings.rag_chunk_overlap,
                 tokenizer=tokenizer,
+                rejected_counter=rejected_counter,
             )
+            total_rejected_chunks += rejected_counter[0]
             doc_copy["processing_status"] = "processed"
             doc_copy["chunk_count"] = len(doc_chunks)
+            doc_copy["rejected_chunk_count"] = rejected_counter[0]
             all_chunks.extend(doc_chunks)
             updated_docs.append(doc_copy)
 
@@ -296,6 +332,7 @@ class DocumentIngestionService:
             encoding="utf-8",
         )
         manifest["documents"] = updated_docs
+        manifest["rejected_chunk_count"] = total_rejected_chunks
         manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
         return updated_docs, all_chunks
 

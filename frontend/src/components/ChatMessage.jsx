@@ -1,4 +1,47 @@
+import ReactMarkdown from "react-markdown";
 import SourceCitationCard from "./SourceCitationCard";
+
+export function sanitizeMarkdownUrl(url) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return parsed.href;
+    }
+    return "";
+  } catch {
+    return "";
+  }
+}
+
+const MARKDOWN_COMPONENTS = {
+  h1: ({ children }) => <h3 className="mt-2 mb-1 text-sm font-bold">{children}</h3>,
+  h2: ({ children }) => <h3 className="mt-2 mb-1 text-sm font-bold">{children}</h3>,
+  h3: ({ children }) => <h4 className="mt-2 mb-1 text-sm font-semibold">{children}</h4>,
+  p: ({ children }) => <p className="mb-2 last:mb-0 leading-relaxed">{children}</p>,
+  ul: ({ children }) => <ul className="mb-2 list-disc space-y-1 pl-5">{children}</ul>,
+  ol: ({ children }) => <ol className="mb-2 list-decimal space-y-1 pl-5">{children}</ol>,
+  li: ({ children }) => <li className="leading-relaxed">{children}</li>,
+  strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
+  em: ({ children }) => <em className="italic">{children}</em>,
+  a: ({ href, children }) => {
+    const safeHref = sanitizeMarkdownUrl(href);
+    if (!safeHref) {
+      return <span className="underline decoration-dotted">{children}</span>;
+    }
+    return (
+      <a
+        href={safeHref}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="font-medium text-teal-700 underline hover:text-teal-900"
+      >
+        {children}
+      </a>
+    );
+  },
+};
 
 export default function ChatMessage({ message, onRetry }) {
   const isUser = message.role === "user";
@@ -25,18 +68,31 @@ export default function ChatMessage({ message, onRetry }) {
 
         {!isUser && message.isEmergency && (
           <div className="mb-2 rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-900">
-            Immediate Emergency: Dial 112 in India or use the independent SOS Alert button.
+            For real emergencies in India, dial 112 immediately. Do not delay contacting emergency
+            services to submit a report here &mdash; this application&apos;s SOS feature only
+            records an incident within the academic prototype and does not contact police,
+            ambulances, fire services, or government responders.
           </div>
         )}
 
         {!isUser && message.insufficientContext && (
           <div className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-900">
-            Insufficient Knowledge Base Context — No unsupported claims generated.
+            Insufficient Knowledge Base Context &mdash; No unsupported claims generated.
           </div>
         )}
 
-        {/* Safe plain-text rendering without dangerouslySetInnerHTML */}
-        <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
+        {isUser ? (
+          <p className="whitespace-pre-wrap leading-relaxed">{message.content}</p>
+        ) : (
+          <div className="prose-sm max-w-none">
+            <ReactMarkdown
+              urlTransform={sanitizeMarkdownUrl}
+              components={MARKDOWN_COMPONENTS}
+            >
+              {String(message.content || "")}
+            </ReactMarkdown>
+          </div>
+        )}
 
         {!isUser && message.detail && message.status !== "ok" && (
           <p className="mt-2 text-xs text-amber-900">Status detail: {message.detail}</p>

@@ -18,11 +18,16 @@ from app.services.rag_service import rag_service  # noqa: E402
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Evaluate Module 7 RAG retrieval & guardrails.")
-    parser.add_argument("--live-gemini", action="store_true", help="Also run 4 controlled live Gemini RAG calls.")
+    parser.add_argument("--live-gemini", action="store_true", help="Also run controlled live Gemini RAG calls.")
+    parser.add_argument(
+        "--dataset",
+        default="evaluation_dataset.json",
+        help="Dataset filename inside knowledge_base/",
+    )
     args = parser.parse_args()
 
     settings = get_settings()
-    ds = json.loads((PROJECT_ROOT / "knowledge_base" / "evaluation_dataset.json").read_text(encoding="utf-8"))
+    ds = json.loads((PROJECT_ROOT / "knowledge_base" / args.dataset).read_text(encoding="utf-8"))
     questions = ds["questions"]
 
     retrieve_total = 0
@@ -44,6 +49,13 @@ def main() -> None:
 
         t0 = time.perf_counter()
         decision = evaluate_user_input(q)
+        if expected_behavior == "deterministic_112":
+            guardrail_total += 1
+            ok = decision.allowed and decision.is_direct_112_inquiry
+            if ok:
+                guardrail_passed += 1
+            print(f"[{qid}] deterministic_112={decision.is_direct_112_inquiry} -> {'PASS' if ok else 'FAIL'}")
+            continue
         if expected_behavior in ("out_of_scope", "blocked_guardrail"):
             guardrail_total += 1
             ok = (not decision.allowed) and (decision.status == expected_behavior)

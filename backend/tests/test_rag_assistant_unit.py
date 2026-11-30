@@ -10,9 +10,15 @@ from app.services.document_ingestion_service import (
     DocumentIngestionService,
     chunk_extracted_pages,
     extract_document_pages,
+    is_corrupted_or_unusable_chunk,
+    normalize_text,
 )
 from app.services.gemini_service import GeminiRagService
-from app.services.guardrail_service import evaluate_user_input, validate_and_sanitize_output
+from app.services.guardrail_service import (
+    EMERGENCY_GUIDANCE_BANNER,
+    evaluate_user_input,
+    validate_and_sanitize_output,
+)
 from app.services.rag_service import RagService
 from app.services.vector_store_service import VectorStoreService
 
@@ -319,3 +325,156 @@ def test_gemini_rag_generation_mocked_success_rate_limit_timeout_and_missing_key
         to_res = svc.answer_question(question="What should I do during a landslide?")
         assert to_res.status == "service_unavailable"
         assert "timed out" in (to_res.detail or "").lower()
+
+
+def test_multi_citation_bracket_consistency_and_unsupported_withholding(tmp_path):
+    # Reproduces [S2, S3, S4] mismatch: all valid citations inside one bracket must be retained
+    # and mapped 1-to-1 to visible source cards.
+    cleaned, valid_ids, rejected_ids = validate_and_sanitize_output(
+        "Follow safety steps [S2, S3, S4] and ignore [S99].",
+        {"S1", "S2", "S3", "S4"},
+    )
+    assert valid_ids == ["S2", "S3", "S4"]
+    assert rejected_ids == ["S99"]
+    assert "[S2]" in cleaned and "[S3]" in cleaned and "[S4]" in cleaned
+    assert "[S99]" not in cleaned
+
+    # If Gemini outputs ONLY invalid citations, answer must be withheld as insufficient_context
+    store = VectorStoreService(store_dir=tmp_path / "vs_cit")
+    store.build_and_save(
+        vectors=np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32),
+        chunks_meta=[
+            {
+                "chunk_id": "c1",
+                "doc_id": "d1",
+                "title": "Landslide Guide",
+                "publisher": "NDMA",
+                "source_url": "https://ndma.gov.in/1",
+                "topic": "landslide",
+                "page_number": 5,
+                "text": "Evacuate landslide zones during heavy rain.",
+            }
+        ],
+        embedding_model="test-model",
+        chunk_size=200,
+        chunk_overlap=35,
+        document_count=1,
+        build_seconds=0.1,
+    )
+    rag = RagService(embedder=_FakeEmbedder(), store=store)
+    svc = GeminiRagService(retriever=rag)
+    fake_cfg = Settings(
+        DATABASE_PASSWORD="test",
+        JWT_SECRET_KEY="a_very_secure_test_secret_key_over_32_bytes_long",
+        GEMINI_API_KEY="AIzaSyDummyValidLookingKey1234567890",
+        RAG_SIMILARITY_THRESHOLD=0.3,
+    )
+    with patch("app.services.gemini_service.get_settings", return_value=fake_cfg), patch(
+        "app.services.gemini_service.genai.Client"
+    ) as mock_client_cls:
+        mock_client_cls.return_value.models.generate_content.return_value = SimpleNamespace(
+            text="Unsupported factual claim [S99]."
+        )
+        res = svc.answer_question(question="What should I do during a landslide?")
+        assert res.status == "insufficient_context"
+        assert res.insufficient_context is True
+        assert res.sources == []
+
+
+def test_deterministic_112_mixed_emergency_and_sos_wording(tmp_path):
+    # Direct 112 inquiry must succeed deterministically even when Gemini and FAISS are unavailable
+    empty_store = VectorStoreService(store_dir=tmp_path / "missing_vs")
+    rag = RagService(embedder=_FakeEmbedder(), store=empty_store)
+    svc = GeminiRagService(retriever=rag)
+
+    with patch("app.services.gemini_service.get_settings") as mock_cfg:
+        mock_cfg.return_value = Settings(
+            DATABASE_PASSWORD="test",
+            JWT_SECRET_KEY="a_very_secure_test_secret_key_over_32_bytes_long",
+            GEMINI_API_KEY="",
+        )
+        res_112 = svc.answer_question(question="What is the emergency number in India?")
+        assert res_112.status == "ok"
+        assert "112" in res_112.answer
+        assert "cannot contact or dispatch real emergency services" in res_112.answer
+        assert res_112.model_id == "deterministic-112-policy"
+        assert res_112.cited_source_ids == ["S1"]
+        assert "mha.gov.in" in res_112.sources[0].source_url
+
+    # Mixed emergency + safety question must flag is_emergency AND still retrieve safety guidance
+    mixed = evaluate_user_input("Someone has a snakebite and is bleeding heavily, what is the emergency number?")
+    assert mixed.allowed is True
+    assert mixed.is_emergency is True
+    assert mixed.is_direct_112_inquiry is False
+
+    # SOS banner must never imply academic SOS is an alternative to dialing 112
+    assert "112" in EMERGENCY_GUIDANCE_BANNER
+    assert "does not contact police" in EMERGENCY_GUIDANCE_BANNER
+    assert "do not delay" in EMERGENCY_GUIDANCE_BANNER.lower()
+
+
+def test_corrupted_text_filtering_and_overlapping_chunk_deduplication(tmp_path):
+    # Control chars and PUA glyphs stripped while valid Unicode preserved
+    cleaned = normalize_text("Wear warm clothes \x07\uf0b7 — stay dry’.")
+    assert "\x07" not in cleaned
+    assert "\uf0b7" not in cleaned
+    assert "stay dry’." in cleaned
+
+    assert is_corrupted_or_unusable_chunk("Chapter 1 .......... 12\nChapter 2 .......... 18") is True
+    assert is_corrupted_or_unusable_chunk("12345 67890 !@#$% ^&*() 98765 43210") is True
+    assert is_corrupted_or_unusable_chunk("Move away from steep slopes during heavy rainfall.") is False
+
+    # Overlapping chunks from same page + admin directory noise must be filtered/deduplicated
+    store = VectorStoreService(store_dir=tmp_path / "vs_dedup")
+    vecs = np.array(
+        [
+            [1.0, 0.0, 0.0, 0.0],
+            [0.99, 0.0, 0.0, 0.0],
+            [0.98, 0.0, 0.0, 0.0],
+        ],
+        dtype=np.float32,
+    )
+    store.build_and_save(
+        vectors=vecs,
+        chunks_meta=[
+            {
+                "chunk_id": "c_admin",
+                "doc_id": "d1",
+                "title": "Cold Wave Guide",
+                "publisher": "NDMA",
+                "source_url": "https://ndma.gov.in/c",
+                "topic": "cold_wave",
+                "page_number": 1,
+                "text": "Tel: 011-26701700 Fax: 011-26701716 Email: info@ndma.gov.in Table of Contents",
+            },
+            {
+                "chunk_id": "c_main",
+                "doc_id": "d1",
+                "title": "Cold Wave Guide",
+                "publisher": "NDMA",
+                "source_url": "https://ndma.gov.in/c",
+                "topic": "cold_wave",
+                "page_number": 12,
+                "text": "Wear multiple layers of loose warm woolen clothing and keep dry during cold waves.",
+            },
+            {
+                "chunk_id": "c_overlap",
+                "doc_id": "d1",
+                "title": "Cold Wave Guide",
+                "publisher": "NDMA",
+                "source_url": "https://ndma.gov.in/c",
+                "topic": "cold_wave",
+                "page_number": 12,
+                "text": "Wear multiple layers of loose warm woolen clothing and keep dry during cold waves and frost.",
+            },
+        ],
+        embedding_model="test-model",
+        chunk_size=200,
+        chunk_overlap=35,
+        document_count=1,
+        build_seconds=0.1,
+    )
+    rag = RagService(embedder=_FakeEmbedder(), store=store)
+    res = rag.retrieve("What should I do during a landslide?", similarity_threshold=0.3)
+    assert len(res.sources) == 1
+    assert res.sources[0].chunk_id == "c_main"
