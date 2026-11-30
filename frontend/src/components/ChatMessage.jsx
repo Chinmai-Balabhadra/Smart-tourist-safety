@@ -51,6 +51,8 @@ export default function ChatMessage({ message, onRetry }) {
 
   const selectedAgents = Array.isArray(message.selectedAgents) ? message.selectedAgents : [];
   const toolSummaries = Array.isArray(message.toolSummaries) ? message.toolSummaries : [];
+  const executedToolCount = toolSummaries.filter((t) => t.status !== "skipped").length;
+  const skippedToolCount = toolSummaries.filter((t) => t.status === "skipped").length;
 
   return (
     <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
@@ -142,7 +144,8 @@ export default function ChatMessage({ message, onRetry }) {
               onClick={() => setToolsOpen((v) => !v)}
               className="text-xs font-semibold text-indigo-700 hover:underline"
             >
-              {toolsOpen ? "Hide" : "Show"} Tool Execution Summaries ({toolSummaries.length})
+              {toolsOpen ? "Hide" : "Show"} Tool Execution Summaries ({executedToolCount} executed
+              {skippedToolCount > 0 ? `, ${skippedToolCount} skipped` : ""})
             </button>
             {toolsOpen && (
               <ul className="mt-2 space-y-1.5">
@@ -164,7 +167,9 @@ export default function ChatMessage({ message, onRetry }) {
                             ? "bg-emerald-100 text-emerald-800"
                             : t.status === "unavailable"
                               ? "bg-amber-100 text-amber-800"
-                              : "bg-rose-100 text-rose-800"
+                              : t.status === "skipped"
+                                ? "bg-slate-200 text-slate-700"
+                                : "bg-rose-100 text-rose-800"
                         }`}
                       >
                         {t.status}

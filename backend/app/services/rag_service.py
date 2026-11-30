@@ -11,7 +11,19 @@ from app.services.vector_store_service import VectorStoreService, vector_store_s
 logger = logging.getLogger(__name__)
 
 _ADMIN_NOISE_RE = re.compile(
-    r"\b(fax\s*[:\-]|tel\s*[:\.\-]|e-?mail\s*[:\-]|isbn\b|acknowledg(e)?ments|table\s+of\s+contents|steering\s+committee|working\s+group\s+members)\b",
+    r"\b("
+    r"fax\s*[:\-]|tel\s*[:\.\-]|telephone\s*[:\.\-]|e-?mail\s*[:\-]|website\s*[:\-]|isbn\b|"
+    r"acknowledg(e)?ments|table\s+of\s+contents|steering\s+committee|working\s+group\s+members|"
+    r"foreword|preface|editorial\s+board|member\s+secretary|joint\s+secretary|"
+    r"ndma\s+bhawan|safdarjung\s+enclave|red\s+cross\s+bhawan|indian\s+red\s+cross\s+society|"
+    r"st\.?\s+john\s+ambulance|for\s+further\s+information\s+contact|headquarters\s+address|"
+    r"published\s+by|printed\s+at|all\s+rights\s+reserved"
+    r")\b",
+    re.I,
+)
+
+_ACTIONABLE_GUIDANCE_RE = re.compile(
+    r"\b(avoid|stay|wear|seek|move|cover|drink|call|apply|keep|check|layer|shelter|evacuate|treat|warm|protect|prevent|symptom|warning|precaution)\b",
     re.I,
 )
 
@@ -37,10 +49,17 @@ def _is_substantially_overlapping(shingles: Set[str], existing_shingles: List[Se
 
 
 def _is_administrative_noise(text: str) -> bool:
-    """Reject front-matter/directory chunks dominated by phone/fax/committee lists."""
+    """Reject front-matter/directory/address chunks dominated by phone/fax/committee/office info."""
     matches = len(_ADMIN_NOISE_RE.findall(text))
     phone_count = len(re.findall(r"\b\d{3,5}[-\s]\d{6,8}\b", text))
-    return matches >= 2 or phone_count >= 2
+    pin_count = len(re.findall(r"\b(?:pin\s*[-:]?\s*\d{6}|1100\d{2})\b", text, re.I))
+    if matches >= 2 or phone_count >= 2:
+        return True
+    if matches >= 1 and (pin_count >= 1 or phone_count >= 1):
+        return True
+    if matches >= 1 and not _ACTIONABLE_GUIDANCE_RE.search(text):
+        return True
+    return False
 
 
 @dataclass

@@ -274,3 +274,166 @@ def test_single_and_multi_agent_langgraph_execution_and_max_iterations():
     assert res_iter["status"] == "partial"
     assert res_iter["partial_result"] is True
     assert res_iter["error_category"] == "max_iterations_reached"
+
+
+def test_facility_grounding_strips_unverified_and_hallucinated_claims():
+    from app.services.multi_agent_service import _enforce_facility_grounding
+
+    ctx = _make_ctx()
+    # Case 1: Model mentions hospital names when find_hospitals was NOT executed
+    raw = (
+        "Weather is clear.\n"
+        "- Civil Hospital Phagwara (24/7 emergency care, beds available)\n"
+        "- St. Joseph's Hospital nearby."
+    )
+    cleaned, forced_partial = _enforce_facility_grounding(raw, ctx, ["get_weather", "find_hospitals"])
+    assert forced_partial is True
+    assert "Civil Hospital Phagwara" not in cleaned
+    assert "St. Joseph's Hospital" not in cleaned
+    assert "24/7" not in cleaned
+    assert "beds available" not in cleaned
+    assert "Facility Lookup Unavailable" in cleaned
+
+    # Case 2: find_hospitals succeeded with 1 verified hospital; unverified 24/7 stripped & only verified listed
+    ctx.tool_outcomes["find_hospitals"] = "ok"
+    ctx.collected_facilities = [
+        {
+            "name": "Civil Hospital Phagwara",
+            "category": "hospital",
+            "distance_m": 1200.0,
+            "address": "Phagwara, Punjab",
+            "phone": None,
+            "osm_url": "https://www.openstreetmap.org/node/123",
+        }
+    ]
+    raw_ok = (
+        "Nearby hospital: Civil Hospital Phagwara (currently open, 24/7).\n"
+        "- Hallucinated Apex Hospital"
+    )
+    cleaned_ok, forced_ok = _enforce_facility_grounding(raw_ok, ctx, ["find_hospitals"])
+    assert forced_ok is False
+    assert "Civil Hospital Phagwara" in cleaned_ok
+    assert "Hallucinated Apex Hospital" not in cleaned_ok
+    assert "24/7" not in cleaned_ok
+
+
+def test_rag_admin_noise_filter_and_unused_citations():
+    from app.services.rag_service import _is_administrative_noise
+
+    noisy_address = (
+        "Indian Red Cross Society, Red Cross Bhawan, 1 Red Cross Road, "
+        "New Delhi - 110001, Tel: 011-23716441, Fax: 011-23717454"
+    )
+    assert _is_administrative_noise(noisy_address) is True
+
+    valid_guidance = (
+        "During a cold wave, wear multiple layers of loose warm woolen clothing, "
+        "avoid prolonged exposure to freezing wind, and keep head and extremities covered."
+    )
+    assert _is_administrative_noise(valid_guidance) is False
+
+    # Unused retrieved sources must not appear in returned citations when not cited
+    orch = MultiAgentOrchestrator()
+    loc_ctx = AgentLocationContextInput(
+        latitude=31.224,
+        longitude=75.7708,
+        location_source="simulation",
+        location_consent_given=True,
+        destination_label="Phagwara",
+        is_demo=True,
+    )
+    ctx = _make_ctx(client_location=loc_ctx)
+    fake_cfg = Settings(
+        DATABASE_PASSWORD="test",
+        JWT_SECRET_KEY="a_very_secure_test_secret_key_over_32_bytes_long",
+        GEMINI_API_KEY="AIzaSyDummyValidLookingKey1234567890",
+        AGENT_MAX_ITERATIONS_PER_AGENT=2,
+    )
+    with patch("app.services.multi_agent_service.get_settings", return_value=fake_cfg), patch(
+        "app.services.multi_agent_service.record_agent_execution"
+    ), patch("app.services.multi_agent_service.genai.Client") as mock_client_cls, patch(
+        "app.services.agent_tools.rag_service.retrieve"
+    ) as mock_rag:
+        from app.services.rag_service import RetrievalResult, RetrievedSource
+
+        mock_rag.return_value = RetrievalResult(
+            ready=True,
+            insufficient_context=False,
+            sources=[
+                RetrievedSource(
+                    source_id="S1",
+                    chunk_id="c1",
+                    doc_id="doc1",
+                    title="Cold Wave Guidelines",
+                    publisher="NDMA",
+                    source_url="https://ndma.gov.in/cold",
+                    topic="cold_wave",
+                    page_number=5,
+                    similarity_score=0.75,
+                    excerpt="Wear warm layered clothing.",
+                )
+            ],
+            context_block="[S1] ...",
+        )
+        mock_client_cls.return_value.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps({"selected_agents": ["knowledge_agent"]}), function_calls=[]),
+            SimpleNamespace(
+                text="",
+                function_calls=[SimpleNamespace(name="search_knowledge_base", args={"query": "cold weather precautions"})],
+                candidates=[SimpleNamespace(content=SimpleNamespace(role="model", parts=[]))],
+            ),
+            SimpleNamespace(text="Insufficient verified guidance found for this specific question.", function_calls=[]),
+        ]
+        res = orch.run(question="Explain cold weather precautions.", history=[], ctx=ctx)
+    assert res["cited_source_ids"] == []
+    assert res["citations"] == []
+
+
+def test_deadline_budget_and_facility_dedup():
+    import time
+    from app.services.facilities_service import FacilitiesService
+    from app.services.multi_agent_service import _remaining_timeout_ms
+
+    assert _remaining_timeout_ms(time.monotonic() + 0.5, 20.0) is None
+    bounded = _remaining_timeout_ms(time.monotonic() + 5.0, 20.0)
+    assert bounded is not None and bounded <= 5000
+
+    # Conservative deduplication: merge 'civilhospital' and 'Civil Hospital Phagwara' within 250m
+    svc = FacilitiesService()
+    elements = [
+        {
+            "type": "node",
+            "id": 1001,
+            "lat": 31.2240,
+            "lon": 75.7708,
+            "tags": {"amenity": "hospital", "name": "civilhospital"},
+        },
+        {
+            "type": "way",
+            "id": 2002,
+            "center": {"lat": 31.2245, "lon": 75.7711},
+            "tags": {
+                "amenity": "hospital",
+                "name": "Civil Hospital Phagwara",
+                "addr:city": "Phagwara",
+            },
+        },
+        {
+            "type": "node",
+            "id": 3003,
+            "lat": 31.2242,
+            "lon": 75.7710,
+            "tags": {"amenity": "hospital", "name": "Apex Trauma Centre"},
+        },
+    ]
+    parsed = svc.parse_overpass_elements(
+        elements=elements,
+        search_lat=31.2240,
+        search_lon=75.7708,
+        category_filter="hospital",
+        max_distance_m=5000,
+    )
+    names = [p.name for p in parsed]
+    assert len(parsed) == 2
+    assert "Civil Hospital Phagwara" in names
+    assert "Apex Trauma Centre" in names

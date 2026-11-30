@@ -52,6 +52,10 @@ class ToolRuntimeContext:
     executed_tools: List[str] = field(default_factory=list)
     tool_summaries: List[ToolExecutionSummary] = field(default_factory=list)
     collected_sources: List[RetrievedSource] = field(default_factory=list)
+    collected_facilities: List[Dict[str, Any]] = field(default_factory=list)
+    tool_outcomes: Dict[str, str] = field(default_factory=dict)
+    budget_exhausted: bool = False
+    deadline_exceeded: bool = False
     provider_availability: Dict[str, Any] = field(default_factory=dict)
     duplicate_cache: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     resolved_location_mode: str = "none"
@@ -357,12 +361,19 @@ class ToolExecutionService:
                 False,
             )
 
+        remaining_s = (ctx.deadline_mono - time.monotonic()) if ctx.deadline_mono > 0 else ctx.per_tool_timeout_s
+        effective_timeout = (
+            max(2.0, min(ctx.per_tool_timeout_s, remaining_s - 1.5))
+            if ctx.deadline_mono > 0
+            else ctx.per_tool_timeout_s
+        )
         res = facilities_service.search_nearby_facilities(
             latitude=loc["_lat"],
             longitude=loc["_lon"],
             radius_m=args.radius_m,
             category=category,
             limit=args.limit,
+            timeout_seconds=effective_timeout,
         )
         ctx.provider_availability[key_name] = res.provider_status
         items = [
@@ -373,9 +384,17 @@ class ToolExecutionService:
                 "address": it.address,
                 "phone": it.phone,
                 "osm_url": it.osm_url,
+                "is_demo_fallback": res.is_demo_fallback,
             }
             for it in res.items
         ]
+        if res.available:
+            existing_keys = {(f.get("category"), f.get("osm_url"), f.get("name")) for f in ctx.collected_facilities}
+            for item in items:
+                k = (item.get("category"), item.get("osm_url"), item.get("name"))
+                if k not in existing_keys:
+                    ctx.collected_facilities.append(item)
+                    existing_keys.add(k)
         payload = {
             "available": res.available,
             "provider_status": res.provider_status,
@@ -411,9 +430,9 @@ class ToolExecutionService:
         zone_items = [
             {
                 "name": z.name,
-                "category": z.category,
+                "category": z.zone_category,
                 "severity": z.severity,
-                "warning_message": z.warning_message,
+                "warning_message": z.description,
                 "is_demo": True,
             }
             for z in zones
@@ -571,27 +590,39 @@ class ToolExecutionService:
             return {"error": summary}
 
         if ctx.tool_calls_used >= ctx.max_tool_calls:
+            ctx.budget_exhausted = True
+            ctx.tool_outcomes.setdefault(tool_name, "skipped")
             summary = f"Tool execution limit ({ctx.max_tool_calls}) reached; skipped '{tool_name}'."
-            ctx.tool_summaries.append(
-                ToolExecutionSummary(
-                    tool_name=tool_name,
-                    agent_name=agent_name,
-                    status="skipped",
-                    summary=summary,
+            if not any(
+                s.tool_name == tool_name and s.agent_name == agent_name and s.status == "skipped"
+                for s in ctx.tool_summaries
+            ):
+                ctx.tool_summaries.append(
+                    ToolExecutionSummary(
+                        tool_name=tool_name,
+                        agent_name=agent_name,
+                        status="skipped",
+                        summary=summary,
+                    )
                 )
-            )
             return {"error": summary}
 
         if ctx.deadline_mono > 0 and time.monotonic() >= ctx.deadline_mono:
+            ctx.deadline_exceeded = True
+            ctx.tool_outcomes.setdefault(tool_name, "skipped")
             summary = f"Request deadline exceeded before '{tool_name}'."
-            ctx.tool_summaries.append(
-                ToolExecutionSummary(
-                    tool_name=tool_name,
-                    agent_name=agent_name,
-                    status="skipped",
-                    summary=summary,
+            if not any(
+                s.tool_name == tool_name and s.agent_name == agent_name and s.status == "skipped"
+                for s in ctx.tool_summaries
+            ):
+                ctx.tool_summaries.append(
+                    ToolExecutionSummary(
+                        tool_name=tool_name,
+                        agent_name=agent_name,
+                        status="skipped",
+                        summary=summary,
+                    )
                 )
-            )
             return {"error": summary}
 
         lc_tool = LANGCHAIN_TOOLS[tool_name]
@@ -645,15 +676,20 @@ class ToolExecutionService:
             if tool_name in ("get_location", "check_geofence", "get_risk_level", "get_incident_status"):
                 status_str, payload, summary_txt, was_cached = handlers[tool_name]()
             else:
+                effective_fut_timeout = ctx.per_tool_timeout_s
+                if ctx.deadline_mono > 0:
+                    effective_fut_timeout = max(
+                        1.0, min(ctx.per_tool_timeout_s, ctx.deadline_mono - time.monotonic())
+                    )
                 with ThreadPoolExecutor(max_workers=1) as pool:
                     fut = pool.submit(handlers[tool_name])
                     status_str, payload, summary_txt, was_cached = fut.result(
-                        timeout=ctx.per_tool_timeout_s
+                        timeout=effective_fut_timeout
                     )
         except FuturesTimeoutError:
             status_str = "unavailable"
             payload = {"available": False, "error": f"Tool '{tool_name}' timed out."}
-            summary_txt = f"Tool '{tool_name}' timed out after {ctx.per_tool_timeout_s:.0f}s."
+            summary_txt = f"Tool '{tool_name}' timed out."
             was_cached = False
         except Exception as exc:
             logger.warning("Tool '%s' failed (%s)", tool_name, type(exc).__name__)
@@ -663,6 +699,7 @@ class ToolExecutionService:
             was_cached = False
 
         dt_ms = int((time.monotonic() - t0) * 1000)
+        ctx.tool_outcomes[tool_name] = status_str
         ctx.duplicate_cache[dedup_key] = payload
         ctx.tool_summaries.append(
             ToolExecutionSummary(

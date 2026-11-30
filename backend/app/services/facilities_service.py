@@ -2,6 +2,7 @@ from collections import OrderedDict
 from datetime import datetime, timezone
 import logging
 import math
+import re
 from threading import Lock
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -206,6 +207,58 @@ def _tag_str(tags: Dict[str, Any], *keys: str) -> Optional[str]:
     return None
 
 
+def _normalize_facility_name(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def _facility_metadata_score(item: FacilityItem) -> Tuple[int, bool, int]:
+    populated = sum(
+        1
+        for f in (
+            item.phone,
+            item.address,
+            item.website,
+            item.opening_hours,
+            item.emergency_tag,
+        )
+        if f
+    )
+    return (populated, " " in item.name, len(item.name))
+
+
+def _are_duplicate_facilities(a: FacilityItem, b: FacilityItem) -> bool:
+    if a.category != b.category:
+        return False
+    norm_a = _normalize_facility_name(a.name)
+    norm_b = _normalize_facility_name(b.name)
+    if not norm_a or not norm_b:
+        return False
+    dist_m = compute_geodesic_distance_m(a.latitude, a.longitude, b.latitude, b.longitude)
+    if dist_m > 250.0:
+        return False
+    if norm_a == norm_b:
+        return True
+    shorter, longer = (norm_a, norm_b) if len(norm_a) <= len(norm_b) else (norm_b, norm_a)
+    if len(shorter) >= 8 and shorter in longer and (len(longer) - len(shorter)) <= 20:
+        return True
+    return False
+
+
+def _merge_facility_pair(existing: FacilityItem, candidate: FacilityItem) -> FacilityItem:
+    if _facility_metadata_score(candidate) > _facility_metadata_score(existing):
+        primary, secondary = candidate, existing
+    else:
+        primary, secondary = existing, candidate
+
+    updates: Dict[str, Any] = {}
+    for field_name in ("address", "phone", "opening_hours", "website", "emergency_tag"):
+        if not getattr(primary, field_name) and getattr(secondary, field_name):
+            updates[field_name] = getattr(secondary, field_name)
+    if primary.distance_m > secondary.distance_m:
+        updates["distance_m"] = secondary.distance_m
+    return primary.model_copy(update=updates) if updates else primary
+
+
 class FacilitiesService:
     """Bounded, cached, throttled OpenStreetMap Overpass API facility discovery service."""
 
@@ -234,7 +287,7 @@ class FacilitiesService:
         max_distance_m: Optional[int] = None,
     ) -> List[FacilityItem]:
         seen_osm: set[Tuple[str, int]] = set()
-        dedup_by_name_loc: Dict[Tuple[str, str, float, float], FacilityItem] = {}
+        named_items: List[FacilityItem] = []
         unnamed_items: List[FacilityItem] = []
 
         for el in elements:
@@ -303,30 +356,22 @@ class FacilitiesService:
             )
 
             if raw_name:
-                # Conservative deduplication only when identical category, exact normalized name,
-                # and within ~11 m coordinate grid share the same logical facility.
-                dedup_key = (
-                    cat,
-                    raw_name.lower(),
-                    round(float(lat), 4),
-                    round(float(lon), 4),
-                )
-                existing = dedup_by_name_loc.get(dedup_key)
-                if existing is None:
-                    dedup_by_name_loc[dedup_key] = item
+                # Conservative deduplication: merge only when same category, compatible normalized
+                # name (exact match or shared core stem such as "civilhospital" vs
+                # "Civil Hospital Phagwara"), and within 250 m campus proximity.
+                matched_idx: Optional[int] = None
+                for idx, existing in enumerate(named_items):
+                    if _are_duplicate_facilities(existing, item):
+                        matched_idx = idx
+                        break
+                if matched_idx is None:
+                    named_items.append(item)
                 else:
-                    existing_score = sum(
-                        1 for f in (existing.phone, existing.address, existing.website, existing.opening_hours) if f
-                    )
-                    new_score = sum(
-                        1 for f in (item.phone, item.address, item.website, item.opening_hours) if f
-                    )
-                    if new_score > existing_score:
-                        dedup_by_name_loc[dedup_key] = item
+                    named_items[matched_idx] = _merge_facility_pair(named_items[matched_idx], item)
             else:
                 unnamed_items.append(item)
 
-        combined = list(dedup_by_name_loc.values()) + unnamed_items
+        combined = named_items + unnamed_items
         combined.sort(key=lambda x: x.distance_m)
         return combined
 
@@ -391,6 +436,7 @@ class FacilitiesService:
         limit: int = 10,
         bypass_cache: bool = False,
         allow_demo_fallback: bool = False,
+        timeout_seconds: Optional[float] = None,
     ) -> NearbyFacilitiesResponse:
         settings = get_settings()
         clamped_radius = min(max(100, int(radius_m)), settings.facilities_max_radius_meters)
@@ -458,14 +504,30 @@ class FacilitiesService:
                 seen_ep.add(ep)
                 unique_endpoints.append(ep)
 
+        effective_timeout_s = float(settings.overpass_timeout_seconds)
+        if timeout_seconds is not None:
+            effective_timeout_s = min(effective_timeout_s, max(1.5, float(timeout_seconds)))
+        deadline_mono = now_mono + effective_timeout_s
+
         last_status = "unavailable"
         last_detail = "Emergency facility lookup provider is currently unavailable."
-        request_timeout = httpx.Timeout(settings.overpass_timeout_seconds, connect=5.0)
 
         for idx, endpoint_url in enumerate(unique_endpoints):
+            remaining_s = deadline_mono - time.monotonic()
+            if remaining_s < 1.2:
+                last_status = "timeout"
+                last_detail = "Overpass request budget exhausted before fallback endpoint."
+                break
+            request_timeout = httpx.Timeout(remaining_s, connect=min(5.0, remaining_s))
             # Retry the primary endpoint once on transient transport errors (e.g. keep-alive reset).
             max_attempts = 2 if idx == 0 else 1
             for attempt in range(max_attempts):
+                remaining_attempt_s = deadline_mono - time.monotonic()
+                if remaining_attempt_s < 1.2:
+                    last_status = "timeout"
+                    last_detail = "Overpass request timed out; increase cache reuse or try again."
+                    break
+                request_timeout = httpx.Timeout(remaining_attempt_s, connect=min(5.0, remaining_attempt_s))
                 try:
                     with httpx.Client(
                         timeout=request_timeout,

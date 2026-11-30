@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 8 — ReAct Agent and Multi-Agent System (Backend, LangGraph Orchestration, 8 Read-Only Tools, Alembic `0007_add_agent_logs`, Frontend Mode Selector & Admin Logs, 70 Backend Tests + 24 Frontend Tests + Production Build + Live Gemini Multi-Agent Probes Complete; Interactive Browser Check Pending User Confirmation)
+**Current Progress:** Module 8 — ReAct Agent and Multi-Agent System (Backend, LangGraph Orchestration, 8 Read-Only Tools, Alembic `0007_add_agent_logs`, Grounded Facility & RAG Enforcement, Deadline/Budget Hardening, 73 Backend Tests + 24 Frontend Tests + Production Build + Live Gemini Multi-Agent Probes Complete)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -199,7 +199,7 @@ flowchart TD
 - **Execution Limits (`backend/app/core/config.py`):** Max `6` tool calls/request, max `3` iterations/agent, max `3` agents/request, max `6` LLM calls/request, `15.0s` per-tool timeout, `40.0s` overall deadline (`45000 ms` frontend timeout), `10 req / 60s` per-user rate limit.
 - **Database Schema (`0007_add_agent_logs`):** Stores sanitized execution metadata (`execution_id`, `selected_agents`, `executed_tools`, `tool_summaries`, `status`, `duration_ms`, `location_mode`) with zero raw prompts, answers, or GPS coordinates.
 - **APIs:** `POST /api/v1/agents/chat`, `GET /api/v1/agents/status`, `GET /api/v1/agents/tools`, `GET /api/v1/admin/agents/logs`, `GET /api/v1/admin/agents/summary`.
-- **Evaluation (`scripts/evaluate_agents.py`):** 22-scenario mocked evaluation `22/22 (100.0%)` routing/tool/guardrail completion; controlled live Gemini verified single-agent weather (`4437 ms`) and multi-agent Safety + Knowledge (`11342 ms`, 3 tools, 4 citations).
+- **Evaluation (`scripts/evaluate_agents.py`):** 22-scenario mocked evaluation (`22/22` routing, `21/22` tool coverage, `22/22` guardrail completion); controlled live Gemini verified single-agent weather (`4437 ms`), multi-agent Safety + Knowledge (`11342 ms`), and post-correction combined Phagwara probe (`35157 ms`, `5` tools, `6` LLM calls, `partial` on Overpass timeout with zero hallucinated facilities).
 - **Known Limitations:** Free-tier Gemini quota limits apply to multi-agent turns; regex PII scrubbing covers emails/secret tokens rather than arbitrary free-text names; interactive browser check of `/tourist/assistant` Agentic mode and `/admin/dashboard` execution logs is pending user confirmation.
 
 ---

@@ -75,6 +75,151 @@ def _scrub_pii_for_llm(text: str) -> str:
     return _PII_SCRUB_RE.sub("[REDACTED_EMAIL]", " ".join(text.split()))
 
 
+def _remaining_timeout_ms(deadline_mono: float, default_timeout_s: float) -> Optional[int]:
+    """Return remaining HTTP timeout in ms bounded by request deadline, or None if exhausted."""
+    if deadline_mono <= 0:
+        return max(2000, int(default_timeout_s * 1000))
+    remaining_s = deadline_mono - time.monotonic()
+    if remaining_s <= 1.2:
+        return None
+    return max(1500, int(min(default_timeout_s, remaining_s - 0.5) * 1000))
+
+
+def _infer_required_tools(question: str) -> List[str]:
+    """Identify distinct read-only tools explicitly needed to answer the user's question."""
+    q = question.lower()
+    req: List[str] = []
+    if any(k in q for k in ("weather", "temperature", "rain", "wind", "forecast")):
+        req.append("get_weather")
+    if any(k in q for k in ("geofence", "restricted zone", "hazard zone", "zone")):
+        req.append("check_geofence")
+    if "risk" in q:
+        req.append("get_risk_level")
+    if any(k in q for k in ("where am i", "my location", "current location")) and not req:
+        req.append("get_location")
+    if any(
+        k in q
+        for k in (
+            "landslide",
+            "flood",
+            "earthquake",
+            "cold",
+            "heat",
+            "lightning",
+            "thunder",
+            "first aid",
+            "snakebite",
+            "precaution",
+            "safety",
+            "prepare",
+            "trek",
+            "avalanche",
+            "glof",
+            "boat",
+            "burn",
+            "bleeding",
+        )
+    ):
+        req.append("search_knowledge_base")
+    if any(k in q for k in ("hospital", "clinic", "medical")):
+        req.append("find_hospitals")
+    if "police" in q:
+        req.append("find_police_stations")
+    if any(k in q for k in ("incident", "sos status", "my sos")):
+        req.append("get_incident_status")
+    return req
+
+
+_FACILITY_CLAIM_LINE_RE = re.compile(
+    r"\b([A-Z][A-Za-z0-9\s,&'.-]{2,45}(?:Hospital|Medical College|Nursing Home|Polyclinic|Dispensary|Police Station|Police Chowki|Thana))\b",
+)
+_UNVERIFIED_OPERATIONAL_RE = re.compile(
+    r"\b(24/7|24\s*x\s*7|twenty[- ]four hours|beds?\s+available|accepting\s+patients|currently\s+open)\b",
+    re.I,
+)
+
+
+def _enforce_facility_grounding(
+    text: str,
+    ctx: ToolRuntimeContext,
+    required_tools: List[str],
+) -> Tuple[str, bool]:
+    """Ensure facility names/details originate strictly from successful facility tool outputs."""
+    asked_hospitals = "find_hospitals" in required_tools
+    asked_police = "find_police_stations" in required_tools
+    hospitals_ok = ctx.tool_outcomes.get("find_hospitals") == "ok"
+    police_ok = ctx.tool_outcomes.get("find_police_stations") == "ok"
+
+    # Strip unverified operational/bed/24-7 claims unless supported by tool opening_hours
+    cleaned = _UNVERIFIED_OPERATIONAL_RE.sub("operational status unverified", text)
+    forced_partial = False
+
+    if (asked_hospitals and not hospitals_ok) or (asked_police and not police_ok):
+        forced_partial = True
+        # Remove any lines that hallucinate specific hospital/police names or orphan facility headers
+        kept_lines: List[str] = []
+        for line in cleaned.splitlines():
+            if _FACILITY_CLAIM_LINE_RE.search(line):
+                continue
+            if re.match(r"^\s*#{1,4}\s*Nearby\s+(Hospitals|Police)", line, re.I):
+                continue
+            if re.search(r"here are (prominent|nearby|some) (hospitals|police)", line, re.I):
+                continue
+            kept_lines.append(line)
+        cleaned = "\n".join(kept_lines).strip()
+        missing_parts: List[str] = []
+        if asked_hospitals and not hospitals_ok:
+            missing_parts.append("nearby hospitals")
+        if asked_police and not police_ok:
+            missing_parts.append("nearby police stations")
+        notice = (
+            f"\n\n**Facility Lookup Unavailable:** Could not retrieve verified {' and '.join(missing_parts)} "
+            "from OpenStreetMap within the current request budget/provider window."
+        )
+        if "Facility Lookup Unavailable" not in cleaned:
+            cleaned = (cleaned + notice).strip()
+    elif not hospitals_ok and not police_ok and _FACILITY_CLAIM_LINE_RE.search(cleaned):
+        # Model mentioned specific facility names even though no facility tool succeeded
+        kept_lines = [line for line in cleaned.splitlines() if not _FACILITY_CLAIM_LINE_RE.search(line)]
+        cleaned = "\n".join(kept_lines).strip()
+        forced_partial = True
+
+    # If facility tool(s) succeeded, ensure verified names/distances/OSM links are accurately grounded
+    if (hospitals_ok or police_ok) and ctx.collected_facilities:
+        allowed_names = {str(f.get("name", "")).lower() for f in ctx.collected_facilities if f.get("name")}
+        # Remove any stray line naming a facility not present in ctx.collected_facilities
+        filtered_lines: List[str] = []
+        for line in cleaned.splitlines():
+            matches = _FACILITY_CLAIM_LINE_RE.findall(line)
+            if matches and not any(m.lower() in n or n in m.lower() for m in matches for n in allowed_names):
+                continue
+            filtered_lines.append(line)
+        cleaned = "\n".join(filtered_lines).strip()
+
+        # Append deterministic verified listing if not already included in text
+        first_name = str(ctx.collected_facilities[0].get("name", ""))
+        if first_name and first_name.lower() not in cleaned.lower():
+            rows: List[str] = ["\n\n**Verified Nearby Facilities (OpenStreetMap):**"]
+            for f in ctx.collected_facilities[:5]:
+                dist_m = int(round(float(f.get("distance_m") or 0)))
+                dist_str = f"{dist_m} m" if dist_m < 1000 else f"{dist_m / 1000:.2f} km"
+                extra = []
+                if f.get("address"):
+                    extra.append(str(f["address"]))
+                if f.get("phone"):
+                    extra.append(f"Tel: {f['phone']}")
+                if f.get("osm_url"):
+                    extra.append(f"[OSM]({f['osm_url']})")
+                suffix = f" ({'; '.join(extra)})" if extra else ""
+                rows.append(f"- **{f['name']}** — approx. {dist_str}{suffix}")
+            rows.append(
+                "_Note: OpenStreetMap data does not verify real-time operational hours or bed availability._"
+            )
+            cleaned = (cleaned + "\n".join(rows)).strip()
+
+    return cleaned, forced_partial
+
+
 def _deterministic_fallback_route(question: str) -> List[str]:
     """Deterministic fallback routing used only if Gemini supervisor routing is unavailable."""
     q = question.lower()
@@ -114,20 +259,29 @@ def _deterministic_fallback_route(question: str) -> List[str]:
 
 _AGENT_INSTRUCTIONS: Dict[str, str] = {
     "safety_agent": (
-        "You are the Safety Agent. You ONLY inspect authorized location context, real weather, "
+        "You are the Safety Agent. ONLY report authorized location context, real weather, "
         "active demonstration geofences, and read-only deterministic risk using your tools. "
-        "Never invent coordinates or risk levels. If location is missing, state that clearly. "
-        "Keep your summary concise and factual."
+        "Do NOT answer disaster/cold-weather precaution questions or hospital/police lookup questions — "
+        "other specialized agents handle those. "
+        "Do NOT call get_location if you are already calling get_weather, check_geofence, or get_risk_level "
+        "(they resolve location automatically). Never invent coordinates or risk levels. "
+        "If location is missing, state that clearly. Keep your summary concise and factual."
     ),
     "knowledge_agent": (
-        "You are the Knowledge Agent. Always call search_knowledge_base for disaster preparedness, "
-        "first-aid, or weather safety guidance. Cite retrieved excerpts strictly using [S1], [S2], etc. "
-        "If search_knowledge_base returns insufficient_context, state that clearly without inventing facts."
+        "You are the Knowledge Agent. ONLY answer the disaster/safety/first-aid knowledge part of the "
+        "request by calling search_knowledge_base with a FOCUSED safety topic query (omit unrelated "
+        "weather/hospital parts). Do NOT comment on weather, risk, or nearby hospitals — other agents handle those. "
+        "Cite ONLY retrieved excerpts that directly answer the safety topic using [S1], [S2], etc. "
+        "Ignore any administrative office addresses or committee lists. "
+        "If search_knowledge_base returns insufficient_context or no relevant excerpt, abstain and state that clearly."
     ),
     "incident_support_agent": (
-        "You are the Incident Support Agent. You ONLY provide read-only hospital/police station "
+        "You are the Incident Support Agent. ONLY report read-only hospital/police station "
         "listings and the authenticated user's own incident status using your tools. "
-        "Never claim a hospital is open or accepting patients, never claim emergency dispatch, and "
+        "Do NOT comment on weather, risk, or general safety precautions — other agents handle those. "
+        "Do NOT call get_location before find_hospitals or find_police_stations (they resolve location automatically). "
+        "ONLY report facility names, distances, addresses, and phones returned by your tool output. "
+        "Never claim a hospital is open 24/7 or has beds available, never claim emergency dispatch, and "
         "if location is missing for hospital/police lookup, ask the user to enable simulation or consented GPS."
     ),
 }
@@ -145,10 +299,15 @@ class MultiAgentOrchestrator:
         question: str,
         has_location: bool,
         location_mode: str,
+        deadline_mono: float = 0.0,
     ) -> Tuple[List[str], str, Optional[str]]:
         settings = get_settings()
         if not settings.is_gemini_configured:
             return _deterministic_fallback_route(question), "deterministic_fallback", "gemini_unconfigured"
+
+        timeout_ms = _remaining_timeout_ms(deadline_mono, settings.gemini_timeout_seconds)
+        if timeout_ms is None:
+            return _deterministic_fallback_route(question), "deterministic_fallback", "deadline_exceeded"
 
         prompt = (
             "Route the tourist's request to 1..3 specialized agents:\n"
@@ -169,9 +328,7 @@ class MultiAgentOrchestrator:
                     max_output_tokens=180,
                     response_mime_type="application/json",
                     response_schema=SupervisorRoutePlan,
-                    http_options=genai_types.HttpOptions(
-                        timeout=max(2000, int(settings.gemini_timeout_seconds * 1000))
-                    ),
+                    http_options=genai_types.HttpOptions(timeout=timeout_ms),
                 ),
             )
             parsed = json.loads((resp.text or "{}").strip())
@@ -231,13 +388,10 @@ class MultiAgentOrchestrator:
         max_iters = settings.agent_max_iterations_per_agent
         for _ in range(max_iters):
             if (state["llm_calls"] + llm_calls) >= settings.agent_max_llm_calls:
-                return (
-                    f"{agent_name} reached maximum LLM call budget; partial tool data collected.",
-                    llm_calls,
-                    True,
-                    "llm_budget_exceeded",
-                )
-            if ctx.deadline_mono > 0 and time.monotonic() >= ctx.deadline_mono:
+                fb = self._deterministic_agent_fallback(agent_name, state, ctx)
+                return fb, llm_calls, True, "llm_budget_exceeded"
+            timeout_ms = _remaining_timeout_ms(ctx.deadline_mono, settings.gemini_timeout_seconds)
+            if timeout_ms is None:
                 return (
                     f"{agent_name} stopped due to overall request deadline.",
                     llm_calls,
@@ -256,9 +410,7 @@ class MultiAgentOrchestrator:
                         temperature=settings.gemini_temperature,
                         max_output_tokens=settings.gemini_max_output_tokens,
                         tools=[genai_types.Tool(function_declarations=decls)],
-                        http_options=genai_types.HttpOptions(
-                            timeout=max(2000, int(settings.gemini_timeout_seconds * 1000))
-                        ),
+                        http_options=genai_types.HttpOptions(timeout=timeout_ms),
                     ),
                 )
             except genai_errors.APIError as exc:
@@ -314,27 +466,31 @@ class MultiAgentOrchestrator:
         state: AgentGraphState,
         ctx: ToolRuntimeContext,
     ) -> str:
-        """Execute safe read-only tools deterministically when Gemini is unavailable."""
+        """Execute missing required read-only tools deterministically when Gemini/budget stops early."""
+        q = state["sanitized_question"].lower()
         if agent_name == "safety_agent":
-            loc = tool_execution_service.execute_tool(
-                agent_name=agent_name, tool_name="get_location", raw_args={}, ctx=ctx
-            )
-            if not loc.get("has_location"):
-                return "Location unavailable: select a simulation preset or grant GPS consent."
-            wx = tool_execution_service.execute_tool(
-                agent_name=agent_name, tool_name="get_weather", raw_args={}, ctx=ctx
-            )
-            gf = tool_execution_service.execute_tool(
-                agent_name=agent_name, tool_name="check_geofence", raw_args={}, ctx=ctx
-            )
-            rk = tool_execution_service.execute_tool(
-                agent_name=agent_name, tool_name="get_risk_level", raw_args={}, ctx=ctx
-            )
-            return (
-                f"Weather: {wx.get('weather_condition', 'unavailable')} ({wx.get('temperature_c')}°C). "
-                f"Geofences matched: {gf.get('active_match_count', 0)}. "
-                f"Deterministic risk: {rk.get('overall_risk_level', 'Unknown')}."
-            )
+            parts: List[str] = []
+            if "weather" in q or "temperature" in q or "rain" in q or "wind" in q:
+                wx = tool_execution_service.execute_tool(
+                    agent_name=agent_name, tool_name="get_weather", raw_args={}, ctx=ctx
+                )
+                if wx.get("available"):
+                    parts.append(
+                        f"Weather: {wx.get('weather_condition', 'unavailable')} ({wx.get('temperature_c')}°C)."
+                    )
+                else:
+                    parts.append(f"Weather unavailable ({wx.get('detail') or wx.get('provider_status', 'unavailable')}).")
+            if "risk" in q or not parts:
+                rk = tool_execution_service.execute_tool(
+                    agent_name=agent_name, tool_name="get_risk_level", raw_args={}, ctx=ctx
+                )
+                parts.append(f"Deterministic risk: {rk.get('overall_risk_level', 'Unknown')}.")
+            if "geofence" in q or "zone" in q:
+                gf = tool_execution_service.execute_tool(
+                    agent_name=agent_name, tool_name="check_geofence", raw_args={}, ctx=ctx
+                )
+                parts.append(f"Geofences matched: {gf.get('active_match_count', 0)}.")
+            return " ".join(parts)
         if agent_name == "knowledge_agent":
             kb = tool_execution_service.execute_tool(
                 agent_name=agent_name,
@@ -347,20 +503,38 @@ class MultiAgentOrchestrator:
                 return "Insufficient knowledge base context found."
             return " ".join(f"[{s['source_id']}] {s['title']}: {s['excerpt'][:200]}" for s in srcs[:2])
 
-        # incident_support_agent
-        q = state["sanitized_question"].lower()
-        if "incident" in q or "sos" in q:
+        # incident_support_agent: only execute requested incident/facility lookups not already attempted
+        inc_parts: List[str] = []
+        if ("incident" in q or "sos" in q) and "get_incident_status" not in ctx.tool_outcomes:
             inc = tool_execution_service.execute_tool(
                 agent_name=agent_name, tool_name="get_incident_status", raw_args={}, ctx=ctx
             )
-            return json.dumps(inc)
-        hosp = tool_execution_service.execute_tool(
-            agent_name=agent_name, tool_name="find_hospitals", raw_args={"radius_m": 5000, "limit": 5}, ctx=ctx
-        )
-        pol = tool_execution_service.execute_tool(
-            agent_name=agent_name, tool_name="find_police_stations", raw_args={"radius_m": 5000, "limit": 5}, ctx=ctx
-        )
-        return f"Hospitals found: {hosp.get('total_count', 0)}; Police stations found: {pol.get('total_count', 0)}."
+            inc_parts.append(f"Incident status: {inc.get('status', inc.get('detail', 'unavailable'))}.")
+        if "hospital" in q or "clinic" in q or "medical" in q or (not inc_parts and "police" not in q):
+            if "find_hospitals" in ctx.tool_outcomes:
+                if ctx.tool_outcomes["find_hospitals"] != "ok":
+                    inc_parts.append("Nearby hospitals lookup unavailable.")
+            else:
+                hosp = tool_execution_service.execute_tool(
+                    agent_name=agent_name, tool_name="find_hospitals", raw_args={"radius_m": 5000, "limit": 5}, ctx=ctx
+                )
+                if hosp.get("available"):
+                    inc_parts.append(f"Hospitals found: {hosp.get('total_count', 0)}.")
+                else:
+                    inc_parts.append("Nearby hospitals lookup unavailable.")
+        if "police" in q:
+            if "find_police_stations" in ctx.tool_outcomes:
+                if ctx.tool_outcomes["find_police_stations"] != "ok":
+                    inc_parts.append("Nearby police stations lookup unavailable.")
+            else:
+                pol = tool_execution_service.execute_tool(
+                    agent_name=agent_name, tool_name="find_police_stations", raw_args={"radius_m": 5000, "limit": 5}, ctx=ctx
+                )
+                if pol.get("available"):
+                    inc_parts.append(f"Police stations found: {pol.get('total_count', 0)}.")
+                else:
+                    inc_parts.append("Nearby police stations lookup unavailable.")
+        return " ".join(inc_parts) or "Incident support lookup completed."
 
     def run(
         self,
@@ -372,6 +546,9 @@ class MultiAgentOrchestrator:
         settings = get_settings()
         execution_id = f"AGT-{uuid.uuid4().hex[:12].upper()}"
         t_start = time.monotonic()
+        if ctx.deadline_mono <= 0:
+            ctx.deadline_mono = t_start + settings.agent_overall_deadline_seconds
+        required_tools = _infer_required_tools(question)
 
         def guardrail_node(state: AgentGraphState) -> AgentGraphState:
             q = state["question"]
@@ -440,6 +617,7 @@ class MultiAgentOrchestrator:
                 question=state["sanitized_question"],
                 has_location=bool(loc["has_location"]),
                 location_mode=loc["location_mode"],
+                deadline_mono=ctx.deadline_mono,
             )
             llm_used = 1 if mode == "gemini_structured" else 0
             return {
@@ -457,6 +635,47 @@ class MultiAgentOrchestrator:
                 finding, calls, is_part, err = self._run_react_agent(
                     agent_name=agent_name, state=state, ctx=ctx
                 )
+                # Ensure any required tool owned by this agent is executed if budget & deadline allow
+                agent_required = [
+                    t for t in required_tools if t in AGENT_TOOL_ALLOWLIST.get(agent_name, ())
+                ]
+                extra_notes: List[str] = []
+                for req_tool in agent_required:
+                    if req_tool in ctx.tool_outcomes:
+                        continue
+                    if ctx.tool_calls_used >= ctx.max_tool_calls:
+                        ctx.budget_exhausted = True
+                        is_part = True
+                        break
+                    if _remaining_timeout_ms(ctx.deadline_mono, 5.0) is None:
+                        ctx.deadline_exceeded = True
+                        is_part = True
+                        break
+                    raw_args: Dict[str, Any] = {}
+                    if req_tool in ("find_hospitals", "find_police_stations"):
+                        raw_args = {"radius_m": 5000, "limit": 5}
+                    elif req_tool == "search_knowledge_base":
+                        raw_args = {"query": state["sanitized_question"]}
+                    payload = tool_execution_service.execute_tool(
+                        agent_name=agent_name,
+                        tool_name=req_tool,
+                        raw_args=raw_args,
+                        ctx=ctx,
+                    )
+                    if req_tool == "get_weather" and payload.get("available"):
+                        extra_notes.append(
+                            f"Weather: {payload.get('weather_condition', 'conditions')} ({payload.get('temperature_c')}°C)."
+                        )
+                    elif req_tool == "get_risk_level" and payload.get("overall_risk_level"):
+                        extra_notes.append(
+                            f"Deterministic risk: {payload.get('overall_risk_level')}."
+                        )
+                    elif req_tool in ("find_hospitals", "find_police_stations") and not payload.get("available"):
+                        is_part = True
+                        extra_notes.append(f"{req_tool.replace('_', ' ').title()} unavailable.")
+                if extra_notes:
+                    finding = f"{finding}\n\n" + " ".join(extra_notes)
+
                 remaining = [a for a in state["pending_agents"] if a != agent_name]
                 findings = dict(state["agent_findings"])
                 findings[agent_name] = finding
@@ -473,15 +692,29 @@ class MultiAgentOrchestrator:
 
         def synthesizer_node(state: AgentGraphState) -> AgentGraphState:
             findings = state["agent_findings"]
-            if len(findings) == 1 and not state["partial_result"]:
+            is_partial = bool(
+                state["partial_result"]
+                or ctx.budget_exhausted
+                or ctx.deadline_exceeded
+                or len(state["pending_agents"]) > 0
+                or any(ctx.tool_outcomes.get(t) != "ok" for t in required_tools)
+            )
+            synth_timeout_ms = _remaining_timeout_ms(ctx.deadline_mono, settings.gemini_timeout_seconds)
+
+            if len(findings) == 1 and not is_partial:
                 combined_raw = next(iter(findings.values()))
-            elif settings.is_gemini_configured and state["llm_calls"] < settings.agent_max_llm_calls and not state["partial_result"]:
+            elif (
+                settings.is_gemini_configured
+                and state["llm_calls"] < settings.agent_max_llm_calls
+                and synth_timeout_ms is not None
+                and not is_partial
+            ):
                 # Synthesize cohesive response across multiple agents
                 parts_txt = "\n\n".join(f"### {k}\n{v}" for k, v in findings.items())
                 synth_prompt = (
                     "Combine these verified agent findings into one concise, well-structured Markdown "
                     "response for the tourist. Preserve all [S1], [S2] citations exactly, do not invent "
-                    "new facts or coordinates, and note any unavailable data honestly.\n\n"
+                    "new facts, facility names, 24/7 hours, or coordinates, and note any unavailable data honestly.\n\n"
                     f"Question: {_scrub_pii_for_llm(state['sanitized_question'])}\n\n{parts_txt}"
                 )
                 try:
@@ -492,9 +725,7 @@ class MultiAgentOrchestrator:
                         config=genai_types.GenerateContentConfig(
                             temperature=settings.gemini_temperature,
                             max_output_tokens=settings.gemini_max_output_tokens,
-                            http_options=genai_types.HttpOptions(
-                                timeout=max(2000, int(settings.gemini_timeout_seconds * 1000))
-                            ),
+                            http_options=genai_types.HttpOptions(timeout=synth_timeout_ms),
                         ),
                     )
                     combined_raw = (getattr(resp, "text", None) or "").strip() or parts_txt
@@ -502,20 +733,29 @@ class MultiAgentOrchestrator:
                 except Exception as exc:
                     logger.warning("Synthesizer fallback (%s)", type(exc).__name__)
                     combined_raw = "\n\n".join(f"**{k.replace('_', ' ').title()}:** {v}" for k, v in findings.items())
-                    state["partial_result"] = True
+                    is_partial = True
                     state["error_category"] = state["error_category"] or type(exc).__name__
             else:
+                if synth_timeout_ms is None and len(findings) > 1:
+                    is_partial = True
+                    state["error_category"] = state["error_category"] or "deadline_exceeded"
                 combined_raw = "\n\n".join(
                     f"**{k.replace('_', ' ').title()}:** {v}" for k, v in findings.items()
                 )
 
+            combined_grounded, forced_partial = _enforce_facility_grounding(
+                combined_raw, ctx, required_tools
+            )
+            is_partial = is_partial or forced_partial
+
             valid_ids = {s.source_id for s in ctx.collected_sources}
-            clean_answer, cited_ids, _ = validate_and_sanitize_output(combined_raw, valid_ids)
-            final_status = "partial" if state["partial_result"] else "ok"
+            clean_answer, cited_ids, _ = validate_and_sanitize_output(combined_grounded, valid_ids)
+            final_status = "partial" if is_partial else "ok"
             return {
                 **state,
                 "final_answer": clean_answer,
                 "status": final_status,
+                "partial_result": is_partial,
                 "_cited_ids": cited_ids,  # type: ignore[typeddict-unknown-key]
             }
 
@@ -605,7 +845,7 @@ class MultiAgentOrchestrator:
         elif cited_ids:
             citations = [s for s in ctx.collected_sources if s.source_id in cited_ids]
         else:
-            citations = ctx.collected_sources
+            citations = []
 
         # Persist sanitized execution log to PostgreSQL (never raw prompt/answer/GPS)
         try:
