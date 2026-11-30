@@ -6,6 +6,7 @@ import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import AdminGeofencesPage from "./pages/AdminGeofencesPage";
+import AdminIncidentsPage from "./pages/AdminIncidentsPage";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
@@ -13,6 +14,8 @@ import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import SystemStatusPage from "./pages/SystemStatusPage";
 import TouristDashboardPage from "./pages/TouristDashboardPage";
+import TouristIncidentDetailPage from "./pages/TouristIncidentDetailPage";
+import TouristIncidentsPage from "./pages/TouristIncidentsPage";
 import TouristMapPage from "./pages/TouristMapPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
 
@@ -43,6 +46,22 @@ export default function App() {
               }
             />
             <Route
+              path="/tourist/incidents"
+              element={
+                <RoleProtectedRoute allowedRoles={["tourist"]}>
+                  <TouristIncidentsPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/tourist/incidents/:incidentId"
+              element={
+                <RoleProtectedRoute allowedRoles={["tourist"]}>
+                  <TouristIncidentDetailPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
               path="/admin/dashboard"
               element={
                 <RoleProtectedRoute allowedRoles={["admin"]}>
@@ -55,6 +74,14 @@ export default function App() {
               element={
                 <RoleProtectedRoute allowedRoles={["admin"]}>
                   <AdminGeofencesPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/incidents"
+              element={
+                <RoleProtectedRoute allowedRoles={["admin"]}>
+                  <AdminIncidentsPage />
                 </RoleProtectedRoute>
               }
             />

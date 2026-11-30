@@ -140,6 +140,8 @@ def test_live_alembic_schema_and_users_table_consistency():
     assert "location_sessions" in tables
     assert "location_session_memberships" in tables
     assert "geofence_events" in tables
+    assert "incidents" in tables
+    assert "incident_history" in tables
     assert "alembic_version" in tables
 
     columns = {col["name"] for col in inspector.get_columns("users", schema="public")}

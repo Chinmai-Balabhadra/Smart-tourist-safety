@@ -199,4 +199,78 @@ export async function updateAdminGeofence(geofenceId, payload) {
   });
 }
 
+export async function submitSosIncident(payload) {
+  await ensureCsrfToken();
+  return requestJson("/incidents/sos", { method: "POST", body: payload });
+}
+
+export async function createStandardIncident(payload) {
+  await ensureCsrfToken();
+  return requestJson("/incidents", { method: "POST", body: payload });
+}
+
+export async function fetchMyIncidents({
+  page = 1,
+  pageSize = 10,
+  status = "",
+  category = "",
+} = {}) {
+  const params = new URLSearchParams();
+  params.set("page", String(page));
+  params.set("page_size", String(pageSize));
+  if (status) params.set("status", status);
+  if (category) params.set("category", category);
+  return requestJson(`/incidents?${params.toString()}`);
+}
+
+export async function fetchMyIncidentDetail(incidentId) {
+  return requestJson(`/incidents/${encodeURIComponent(incidentId)}`);
+}
+
+export async function fetchMyIncidentHistory(incidentId) {
+  return requestJson(`/incidents/${encodeURIComponent(incidentId)}/history`);
+}
+
+export async function fetchAdminIncidentsSummary() {
+  return requestJson("/admin/incidents/summary");
+}
+
+export async function fetchAdminIncidents({
+  page = 1,
+  pageSize = 10,
+  category = "",
+  status = "",
+  priority = "",
+  search = "",
+} = {}) {
+  const params = new URLSearchParams();
+  params.set("page", String(page));
+  params.set("page_size", String(pageSize));
+  if (category) params.set("category", category);
+  if (status) params.set("status", status);
+  if (priority) params.set("priority", priority);
+  if (search && search.trim()) params.set("search", search.trim());
+  return requestJson(`/admin/incidents?${params.toString()}`);
+}
+
+export async function fetchAdminIncidentDetail(incidentId) {
+  return requestJson(`/admin/incidents/${encodeURIComponent(incidentId)}`);
+}
+
+export async function updateAdminIncidentStatus(incidentId, payload) {
+  await ensureCsrfToken();
+  return requestJson(`/admin/incidents/${encodeURIComponent(incidentId)}/status`, {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
+export async function updateAdminIncidentPriority(incidentId, payload) {
+  await ensureCsrfToken();
+  return requestJson(`/admin/incidents/${encodeURIComponent(incidentId)}/priority`, {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
 export { API_BASE_URL };

@@ -4,6 +4,7 @@ import ErrorState from "../components/ErrorState";
 import GeofenceAlertsBanner from "../components/GeofenceAlertsBanner";
 import LeafletMap from "../components/LeafletMap";
 import LoadingState from "../components/LoadingState";
+import SosModal from "../components/SosModal";
 import { useAuth } from "../context/AuthContext";
 import {
   extractErrorMessage,
@@ -530,29 +531,37 @@ export default function TouristMapPage() {
           </p>
         </div>
 
-        <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-1">
-          <button
-            type="button"
-            onClick={() => handleSwitchMode("live")}
-            className={`rounded-md px-3.5 py-2 text-xs font-semibold transition ${
-              mode === "live"
-                ? "bg-slate-900 text-white shadow-sm"
-                : "text-slate-700 hover:text-slate-900"
-            }`}
-          >
-            Live GPS Mode
-          </button>
-          <button
-            type="button"
-            onClick={() => handleSwitchMode("simulation")}
-            className={`rounded-md px-3.5 py-2 text-xs font-semibold transition ${
-              mode === "simulation"
-                ? "bg-amber-600 text-white shadow-sm"
-                : "text-slate-700 hover:text-slate-900"
-            }`}
-          >
-            Simulation Mode
-          </button>
+        <div className="flex flex-wrap items-center gap-3">
+          <SosModal
+            sessionPosition={position}
+            sessionMode={mode}
+            positionTimestampIso={session?.latest_position_at}
+            locationLabelHint={geocodeResult?.label || ""}
+          />
+          <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-1">
+            <button
+              type="button"
+              onClick={() => handleSwitchMode("live")}
+              className={`rounded-md px-3.5 py-2 text-xs font-semibold transition ${
+                mode === "live"
+                  ? "bg-slate-900 text-white shadow-sm"
+                  : "text-slate-700 hover:text-slate-900"
+              }`}
+            >
+              Live GPS Mode
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSwitchMode("simulation")}
+              className={`rounded-md px-3.5 py-2 text-xs font-semibold transition ${
+                mode === "simulation"
+                  ? "bg-amber-600 text-white shadow-sm"
+                  : "text-slate-700 hover:text-slate-900"
+              }`}
+            >
+              Simulation Mode
+            </button>
+          </div>
         </div>
       </header>
 

@@ -3,14 +3,9 @@ import { Link, useNavigate } from "react-router-dom";
 import ErrorState from "../components/ErrorState";
 import LoadingState from "../components/LoadingState";
 import { useAuth } from "../context/AuthContext";
-import { extractErrorMessage, fetchAdminUsers } from "../services/api";
+import { extractErrorMessage, fetchAdminIncidentsSummary, fetchAdminUsers } from "../services/api";
 
 const UPCOMING_ADMIN_MODULES = [
-  {
-    name: "Incident Management",
-    module: "Module 5 — Upcoming",
-    detail: "Review internal SOS incidents and manually update lifecycle statuses.",
-  },
   {
     name: "Agent Execution Logs",
     module: "Module 8 — Upcoming",
@@ -23,6 +18,7 @@ export default function AdminDashboardPage() {
   const navigate = useNavigate();
 
   const [usersData, setUsersData] = useState({ items: [], total: 0, page: 1, page_size: 10 });
+  const [incidentSummary, setIncidentSummary] = useState(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -30,7 +26,13 @@ export default function AdminDashboardPage() {
   const loadUsers = useCallback(async (targetPage) => {
     setLoading(true);
     setError("");
-    const res = await fetchAdminUsers(targetPage, 10);
+    const [res, sumRes] = await Promise.all([
+      fetchAdminUsers(targetPage, 10),
+      fetchAdminIncidentsSummary(),
+    ]);
+    if (sumRes.ok && sumRes.data) {
+      setIncidentSummary(sumRes.data);
+    }
     if (res.ok && res.data) {
       setUsersData(res.data);
     } else {
@@ -69,6 +71,15 @@ export default function AdminDashboardPage() {
 
           <div className="flex flex-wrap gap-2.5">
             <Link
+              to="/admin/incidents"
+              className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-rose-800"
+            >
+              Manage Incidents
+              {incidentSummary?.open_unacknowledged > 0
+                ? ` (${incidentSummary.open_unacknowledged} New)`
+                : ""}
+            </Link>
+            <Link
               to="/admin/geofences"
               className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
             >
@@ -83,13 +94,28 @@ export default function AdminDashboardPage() {
             <button
               type="button"
               onClick={handleLogout}
-              className="rounded-lg bg-rose-700 px-4 py-2 text-sm font-medium text-white transition hover:bg-rose-800"
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-slate-800"
             >
               Logout
             </button>
           </div>
         </div>
       </header>
+
+      {incidentSummary && incidentSummary.open_unacknowledged > 0 && (
+        <div
+          role="status"
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm text-rose-950"
+        >
+          <span>
+            <strong>{incidentSummary.open_unacknowledged}</strong> newly reported / unacknowledged
+            incident(s) pending administrator review (Total logged: {incidentSummary.total}).
+          </span>
+          <Link to="/admin/incidents" className="font-semibold underline">
+            Open Incident Queue &rarr;
+          </Link>
+        </div>
+      )}
 
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -226,6 +252,23 @@ export default function AdminDashboardPage() {
               className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
             >
               Open Geofence Manager &rarr;
+            </Link>
+          </article>
+          <article className="rounded-xl border border-rose-200 bg-white p-5 shadow-sm">
+            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+              Module 5 &mdash; Active
+            </span>
+            <h3 className="mt-2 text-base font-semibold text-slate-900">
+              Incident Management
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">
+              Review tourist SOS &amp; incident reports, adjust priorities, post notes, and progress statuses.
+            </p>
+            <Link
+              to="/admin/incidents"
+              className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Open Incident Console &rarr;
             </Link>
           </article>
           {UPCOMING_ADMIN_MODULES.map((item) => (

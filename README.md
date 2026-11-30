@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 4 — GPS, Interactive Maps and Geofencing (Backend, Frontend, PostGIS, Seeding & Automated Verification Complete; Interactive Browser Re-Verification Pending User Check)
+**Current Progress:** Module 5 — SOS and Incident Response System (Backend, Frontend, Alembic 0004 & Automated/Live E2E Verification Complete; Essential Browser Smoke Check Pending User Confirmation)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -71,6 +71,7 @@ cd backend
 - Database Readiness: `http://127.0.0.1:8000/api/v1/health/db`
 - Auth & User Endpoints (`/api/v1`): `GET /auth/csrf`, `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `GET /users/me`, `PATCH /users/me`, `GET /admin/users`
 - Location & Geofencing Endpoints (`/api/v1`): `POST /location/sessions`, `GET /location/sessions/current`, `POST /location/sessions/{session_id}/position`, `POST /location/sessions/{session_id}/stop`, `POST /location/reverse-geocode`, `GET /geofences`, `GET /geofences/events`, `GET/POST /admin/geofences`, `GET/PATCH /admin/geofences/{geofence_id}`
+- SOS & Incident Endpoints (`/api/v1`): `POST /incidents/sos`, `POST /incidents`, `GET /incidents`, `GET /incidents/{incident_id}`, `GET /incidents/{incident_id}/history`, `GET /admin/incidents/summary`, `GET /admin/incidents`, `GET /admin/incidents/{incident_id}`, `PATCH /admin/incidents/{incident_id}/status`, `PATCH /admin/incidents/{incident_id}/priority`, `GET /admin/incidents/{incident_id}/history`
 
 ### Seeding Demonstration Geofences (Module 4)
 
@@ -104,7 +105,7 @@ npm.cmd run dev
 ```
 
 - Frontend URL: `http://127.0.0.1:5173` (standardized to `127.0.0.1` to match `VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1` and `CORS_ORIGINS` so `SameSite=Lax` and `HttpOnly` cookies work consistently across ports)
-- Routes: `/`, `/register`, `/login`, `/tourist/dashboard`, `/tourist/map`, `/admin/dashboard`, `/admin/geofences`, `/profile`, `/unauthorized`, `/system-status`
+- Routes: `/`, `/register`, `/login`, `/tourist/dashboard`, `/tourist/map`, `/tourist/incidents`, `/tourist/incidents/:incidentId`, `/admin/dashboard`, `/admin/geofences`, `/admin/incidents`, `/profile`, `/unauthorized`, `/system-status`
 - Frontend unit tests: `npm.cmd test`
 - Production build check: `npm.cmd run build`
 
@@ -123,6 +124,19 @@ npm.cmd run dev
 
 1. Sign in as an Administrator and open **Geofences** (`/admin/geofences`).
 2. Filter existing zones by type or active status, click map coordinates to place a circular center + radius or click 3+ polygon vertices (with Undo/Clear and live boundary preview), edit permitted details, or activate/deactivate zones non-destructively.
+
+---
+
+## Module 5 SOS & Incident Response Workflow
+
+- **Database Schema (`0004_add_incidents_history`):** Adds `incidents` (unique `STS-YYYYMMDD-XXXXXXXX` references, deterministic priority rules, optional PostGIS SRID 4326 point snapshot + provenance, user-scoped idempotency constraint) and append-only `incident_history`.
+- **Tourist SOS & Detailed Reporting (`/tourist/dashboard`, `/tourist/map`, `/tourist/incidents`):**
+  1. Click **SOS Emergency (Demo)** to confirm an academic SOS (default `Critical` priority), optionally attaching a consented live GPS snapshot, simulated demo snapshot, manual coordinates, manual description, or `Location Not Provided`.
+  2. Client-generated idempotency keys prevent duplicate records across retries and network timeouts.
+  3. View personal reports, latest administrator response notes, optional coordinate maps, and chronological status timelines at `/tourist/incidents/:incidentId`.
+- **Administrator Incident Response (`/admin/incidents`):**
+  1. Inspect database-backed summary counters (`Total`, `Reported`, `Acknowledged`, `In Progress`, `Resolved`, `Critical`), search by `STS-...` reference or title, and filter by category/priority/status.
+  2. Adjust priorities cleanly, post tourist-visible notes, and advance statuses along `Reported -> Acknowledged -> In Progress -> Resolved`.
 
 ---
 
