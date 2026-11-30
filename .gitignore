@@ -1,0 +1,60 @@
+# Environment variables (never commit real secrets)
+.env
+.env.*
+!.env.example
+
+# Python virtual environments & caches
+.venv/
+venv/
+backend/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node.js & Frontend build artifacts
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.tsbuildinfo
+
+# Logs & temporary files
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+
+# Local database dumps & backups
+*.dump
+*.bak
+*.sql.gz
+*.sqlite
+*.sqlite3
+dumps/
+backups/
+
+# AI model weights, FAISS indexes & large datasets
+*.bin
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.pbf
+*.parquet
+/models/
+/model_cache/
+huggingface_cache/
+knowledge_base/faiss_index/
+data/raw/
+
+# OS & IDE files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
