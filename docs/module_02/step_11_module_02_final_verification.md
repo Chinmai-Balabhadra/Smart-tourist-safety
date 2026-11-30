@@ -18,7 +18,7 @@
 | **Migrations** | Alembic `upgrade head`, `current`, `check` | `PASS` | `0001_create_users (head)`; `No new upgrade operations detected.` |
 | **Frontend** | React + Vite + Tailwind v4 dev & `npm.cmd run build` | `PASS` | Built `dist/` in `784ms` (`32 modules`) |
 | **Integration** | FastAPI + Vite + CORS (`127.0.0.1:5173`) | `PASS` | Verified live HTTP endpoints and `access-control-allow-origin` header |
-| **Browser** | Interactive Chrome DevTools console/DOM inspection | `PENDING` | `chrome_devtools` MCP could not attach (`DevToolsActivePort` missing in Chrome); manual steps provided in `step_09` |
+| **Browser** | Manual browser verification (Microsoft Edge — User-Verified) | `PASS` | Frontend loaded; connected + PostGIS `3.6.2` verified; `Ctrl+C` backend stop showed backend/DB unavailable; restart + fresh tab restored all 3 cards green with no red console errors *(automated `chrome_devtools` MCP remained unavailable)* |
 | **Tests** | Pytest backend unit + live DB integration suite | `PASS` | **9 passed, 0 failed, 0 skipped** (`1.42s`) |
 | **Security** | `.gitignore`, `.env` exclusion, no exposed secrets | `PASS` | `.env` ignored; bundle secret scan returned 0 hits; non-superuser role used |
 | **Documentation** | Module 1 (9 files) unchanged & Module 2 (11 files) complete | `PASS` | All 9 Module 1 SHA-256 hashes identical; all 11 Module 2 docs present |
@@ -33,6 +33,22 @@
 
 ---
 
+## Manual Browser Verification (User-Verified in Microsoft Edge)
+
+- Frontend loaded cleanly in Microsoft Edge and confirmed live Backend + PostgreSQL + PostGIS `3.6.2` connectivity.
+- Backend intentionally stopped using `Ctrl+C`; frontend accurately displayed backend and database unavailable states.
+- Backend restarted and frontend reopened in a fresh browser tab; all three connectivity cards returned to green with no red application errors visible in the browser console during recovery.
+
+---
+
+## Retained Non-Blocking Warnings
+
+- **Automated Browser MCP:** `chrome_devtools` MCP could not connect (`DevToolsActivePort` missing in Chrome); browser check was completed manually by the user in Microsoft Edge.
+- **Dependency Notices:** `npm` reported `allow-scripts` warning for `esbuild@0.25.12` during install (production `vite build` still succeeded cleanly); `pytest` logged `StarletteDeprecationWarning` (`httpx` vs `httpx2` in `fastapi.testclient`); `pip` reported a newer `pip` release (`25.0.1 -> 26.3`).
+- **Workspace & PowerShell:** Project resides inside OneDrive (`OneDrive\Desktop\Project-473`, accepted warning; monitor sync locks); `npm.cmd` and direct `.venv\Scripts\python.exe` invocations remain required in PowerShell.
+
+---
+
 ## Module 2 Completion Verdict
 
-**Status:** `COMPLETED WITH WARNINGS` *(All backend, database, PostGIS, migration, security, Git, Pytest, Vite build, HTTP integration, and documentation checks passed; interactive Chrome DevTools visual/console inspection remains `PENDING` for manual browser verification because Chrome remote debugging was not active.)*
+**Status:** `COMPLETED` *(All Module 2 backend, database, PostGIS, Alembic migration, Vite build, HTTP integration, manual Microsoft Edge browser verification, security, Git, and documentation checks passed, with non-blocking environment/dependency warnings retained above.)*
