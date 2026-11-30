@@ -1,3 +1,4 @@
+from app.models.agent_log import AgentExecutionLog
 from app.models.auth_session import AuthenticationSession
 from app.models.geofence import Geofence
 from app.models.geofence_event import GeofenceEvent
@@ -10,6 +11,7 @@ from app.models.user import User
 __all__ = [
     "User",
     "AuthenticationSession",
+    "AgentExecutionLog",
     "Geofence",
     "LocationSession",
     "LocationSessionMembership",

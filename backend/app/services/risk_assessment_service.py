@@ -363,44 +363,34 @@ def serialize_risk_assessment(
     )
 
 
-def perform_and_persist_risk_assessment(
+def evaluate_risk_read_only(
     db: Session,
     *,
-    user: User,
-    payload: RiskAssessRequest,
+    latitude: Optional[float],
+    longitude: Optional[float],
+    location_source: str = "none",
+    destination_label: Optional[str] = None,
+    bypass_weather_cache: bool = False,
     weather_override: Optional[WeatherCurrentResponse] = None,
-) -> RiskAssessmentPublic:
-    """Evaluate weather + PostGIS geofences deterministically and persist bounded snapshot."""
-    has_coords = payload.latitude is not None and payload.longitude is not None
-    session_id = payload.location_session_id
-
-    if session_id is not None:
-        owned = (
-            db.query(LocationSession.id)
-            .filter(LocationSession.id == session_id, LocationSession.user_id == user.id)
-            .first()
-        )
-        if owned is None:
-            session_id = None
-
+) -> Dict[str, Any]:
+    """Pure read-only deterministic risk evaluation (writes zero rows to PostgreSQL)."""
+    has_coords = latitude is not None and longitude is not None
     weather_resp: Optional[WeatherCurrentResponse] = None
     matching_geofences: Optional[List[Geofence]] = None
     missing_items: List[str] = []
 
     if has_coords:
-        assert payload.latitude is not None and payload.longitude is not None
+        assert latitude is not None and longitude is not None
         weather_resp = (
             weather_override
             if weather_override is not None
             else weather_service.get_current_weather(
-                payload.latitude,
-                payload.longitude,
-                bypass_cache=payload.bypass_weather_cache,
+                latitude,
+                longitude,
+                bypass_cache=bypass_weather_cache,
             )
         )
-        matching_geofences = query_active_geofences_containing_point(
-            db, payload.latitude, payload.longitude
-        )
+        matching_geofences = query_active_geofences_containing_point(db, latitude, longitude)
     else:
         missing_items.append("Coordinates not provided")
 
@@ -425,10 +415,10 @@ def perform_and_persist_risk_assessment(
     if all_missing:
         explanation += f" Missing/incomplete data: {', '.join(all_missing)}."
 
-    is_demo = bool(payload.location_source == "simulation" or gf_demo)
-    destination_label = payload.destination_label
-    if not destination_label and weather_resp and weather_resp.location_name:
-        destination_label = (
+    is_demo = bool(location_source == "simulation" or gf_demo)
+    resolved_label = destination_label
+    if not resolved_label and weather_resp and weather_resp.location_name:
+        resolved_label = (
             f"{weather_resp.location_name}, {weather_resp.country_code}"
             if weather_resp.country_code
             else weather_resp.location_name
@@ -441,20 +431,66 @@ def perform_and_persist_risk_assessment(
         "missing_information": all_missing,
         "data_freshness": wx_freshness,
     }
+    return {
+        "overall_risk_level": overall_risk,
+        "weather_risk_level": wx_risk,
+        "geofence_risk_level": gf_risk,
+        "triggered_rules": [r.model_dump() for r in all_rules],
+        "explanation": explanation,
+        "data_availability": avail_payload,
+        "weather_observed_at": weather_resp.observed_at if weather_resp else None,
+        "is_demo": is_demo,
+        "destination_label": resolved_label,
+        "precautions": build_precautions(overall_risk, location_source),
+        "disclaimer": (
+            "Illustrative academic risk indicator only — not an official emergency warning or "
+            "safety guarantee."
+        ),
+    }
+
+
+def perform_and_persist_risk_assessment(
+    db: Session,
+    *,
+    user: User,
+    payload: RiskAssessRequest,
+    weather_override: Optional[WeatherCurrentResponse] = None,
+) -> RiskAssessmentPublic:
+    """Evaluate weather + PostGIS geofences deterministically and persist bounded snapshot."""
+    session_id = payload.location_session_id
+
+    if session_id is not None:
+        owned = (
+            db.query(LocationSession.id)
+            .filter(LocationSession.id == session_id, LocationSession.user_id == user.id)
+            .first()
+        )
+        if owned is None:
+            session_id = None
+
+    evaluated = evaluate_risk_read_only(
+        db,
+        latitude=payload.latitude,
+        longitude=payload.longitude,
+        location_source=payload.location_source,
+        destination_label=payload.destination_label,
+        bypass_weather_cache=payload.bypass_weather_cache,
+        weather_override=weather_override,
+    )
 
     row = RiskAssessment(
         user_id=user.id,
         location_session_id=session_id,
         location_source=payload.location_source,
-        destination_label=destination_label,
-        overall_risk_level=overall_risk,
-        weather_risk_level=wx_risk,
-        geofence_risk_level=gf_risk,
-        triggered_rules_json=json.dumps([r.model_dump() for r in all_rules]),
-        explanation=explanation,
-        data_availability_json=json.dumps(avail_payload),
-        weather_observed_at=weather_resp.observed_at if weather_resp else None,
-        is_demo=is_demo,
+        destination_label=evaluated["destination_label"],
+        overall_risk_level=evaluated["overall_risk_level"],
+        weather_risk_level=evaluated["weather_risk_level"],
+        geofence_risk_level=evaluated["geofence_risk_level"],
+        triggered_rules_json=json.dumps(evaluated["triggered_rules"]),
+        explanation=evaluated["explanation"],
+        data_availability_json=json.dumps(evaluated["data_availability"]),
+        weather_observed_at=evaluated["weather_observed_at"],
+        is_demo=evaluated["is_demo"],
         rule_set_version=RULE_SET_VERSION,
     )
     db.add(row)

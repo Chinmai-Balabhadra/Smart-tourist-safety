@@ -7,10 +7,12 @@ from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.core.logging_config import configure_logging
 from app.routers.admin import router as admin_router
+from app.routers.admin_agents import router as admin_agents_router
 from app.routers.admin_geofences import router as admin_geofences_router
 from app.routers.admin_incidents import router as admin_incidents_router
 from app.routers.admin_knowledge import router as admin_knowledge_router
 from app.routers.admin_risk import router as admin_risk_router
+from app.routers.agents import router as agents_router
 from app.routers.assistant import router as assistant_router
 from app.routers.auth import router as auth_router
 from app.routers.facilities import router as facilities_router
@@ -73,3 +75,5 @@ app.include_router(risk_router, prefix="/api/v1")
 app.include_router(admin_risk_router, prefix="/api/v1")
 app.include_router(assistant_router, prefix="/api/v1")
 app.include_router(admin_knowledge_router, prefix="/api/v1")
+app.include_router(agents_router, prefix="/api/v1")
+app.include_router(admin_agents_router, prefix="/api/v1")

@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 7 — Gemini AI Assistant and Retrieval-Augmented Generation (**COMPLETED WITH WARNINGS**; Commit `01e3e90`, Alembic `0006_add_knowledge_documents`, FAISS `12` Docs / `2,611` Chunks, 64 Backend Tests + 22 Frontend Tests + Production Build + Manual Edge Verification **PASSED**)
+**Current Progress:** Module 8 — ReAct Agent and Multi-Agent System (Backend, LangGraph Orchestration, 8 Read-Only Tools, Alembic `0007_add_agent_logs`, Frontend Mode Selector & Admin Logs, 70 Backend Tests + 24 Frontend Tests + Production Build + Live Gemini Multi-Agent Probes Complete; Interactive Browser Check Pending User Confirmation)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -177,6 +177,30 @@ npm.cmd run dev
   - Independent 7-question set: Retrieval Hit@4 `4/4 (100.0%)`, MRR `1.000`, Insufficient-Context `1/1 (100.0%)`, Guardrail/112 Pass `2/2 (100.0%)`.
   - Live Gemini (`gemini-3.5-flash-lite`): Citation identifier validity `3/3 (100.0%)` on answered queries.
 - **Known Limitations & Manual Verification:** `112.gov.in` failed TLS verification (self-signed cert) and `tourism.gov.in` returned HTTP 403 (`mha.gov.in/emergency-response-support-system-erss` used for official ERSS-112 reference); NDMA `heatwaveguidelines.pdf` is image-only/scanned (`Cooling_Centre_Guidelines.pdf` and IMD `health.pdf` used instead); the landslide source excerpt from the multi-hazard SDMA page contains some adjacent flood-related content. Manual Microsoft Edge verification **PASSED** for landslide Markdown formatting and `[S2]` citation matching, deterministic `112` with MHA ERSS `[S1]`, and Admin Dashboard counts (`12` docs, `2,611` chunks, `FAISS Ready`, `Gemini Configured`, full embedding model name).
+
+---
+
+## Module 8 ReAct Agent & Multi-Agent System
+
+- **Orchestration & Dependencies:** `langgraph==1.2.24` (`StateGraph`), `langchain==1.5.2`, `langchain-core==1.8.5`, `google-genai==3.6.1` (`gemini-3.5-flash-lite` structured Supervisor routing + native `FunctionDeclaration` tool calling).
+
+```mermaid
+flowchart TD
+    U[Tourist Request] --> G[Deterministic Guardrails]
+    G -->|112 Inquiry| D112[Deterministic 112]
+    G -->|Allowed| S[Supervisor Agent]
+    S --> SA[Safety Agent]
+    S --> KA[Knowledge Agent]
+    S --> IA[Incident Support Agent]
+    SA & KA & IA --> SY[Synthesizer & Citation Validator]
+```
+
+- **8 Read-Only LangChain Tools:** `get_location`, `get_weather`, `find_hospitals`, `find_police_stations`, `check_geofence` (read-only PostGIS), `get_risk_level` (read-only deterministic rules), `search_knowledge_base`, `get_incident_status` (strict `user_id` ownership).
+- **Execution Limits (`backend/app/core/config.py`):** Max `6` tool calls/request, max `3` iterations/agent, max `3` agents/request, max `6` LLM calls/request, `15.0s` per-tool timeout, `40.0s` overall deadline (`45000 ms` frontend timeout), `10 req / 60s` per-user rate limit.
+- **Database Schema (`0007_add_agent_logs`):** Stores sanitized execution metadata (`execution_id`, `selected_agents`, `executed_tools`, `tool_summaries`, `status`, `duration_ms`, `location_mode`) with zero raw prompts, answers, or GPS coordinates.
+- **APIs:** `POST /api/v1/agents/chat`, `GET /api/v1/agents/status`, `GET /api/v1/agents/tools`, `GET /api/v1/admin/agents/logs`, `GET /api/v1/admin/agents/summary`.
+- **Evaluation (`scripts/evaluate_agents.py`):** 22-scenario mocked evaluation `22/22 (100.0%)` routing/tool/guardrail completion; controlled live Gemini verified single-agent weather (`4437 ms`) and multi-agent Safety + Knowledge (`11342 ms`, 3 tools, 4 citations).
+- **Known Limitations:** Free-tier Gemini quota limits apply to multi-agent turns; regex PII scrubbing covers emails/secret tokens rather than arbitrary free-text names; interactive browser check of `/tourist/assistant` Agentic mode and `/admin/dashboard` execution logs is pending user confirmation.
 
 ---
 

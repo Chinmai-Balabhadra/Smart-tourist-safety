@@ -137,6 +137,16 @@ class Settings(BaseSettings):
         alias="ASSISTANT_RATE_LIMIT_WINDOW_SECONDS",
     )
 
+    # Module 8 — ReAct & Multi-Agent System Limits
+    agent_max_tool_calls: int = Field(default=6, alias="AGENT_MAX_TOOL_CALLS")
+    agent_max_iterations_per_agent: int = Field(default=3, alias="AGENT_MAX_ITERATIONS_PER_AGENT")
+    agent_max_agents_per_request: int = Field(default=3, alias="AGENT_MAX_AGENTS_PER_REQUEST")
+    agent_max_llm_calls: int = Field(default=6, alias="AGENT_MAX_LLM_CALLS")
+    agent_per_tool_timeout_seconds: float = Field(default=15.0, alias="AGENT_PER_TOOL_TIMEOUT_SECONDS")
+    agent_overall_deadline_seconds: float = Field(default=40.0, alias="AGENT_OVERALL_DEADLINE_SECONDS")
+    agent_rate_limit_max_requests: int = Field(default=10, alias="AGENT_RATE_LIMIT_MAX_REQUESTS")
+    agent_rate_limit_window_seconds: int = Field(default=60, alias="AGENT_RATE_LIMIT_WINDOW_SECONDS")
+
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",

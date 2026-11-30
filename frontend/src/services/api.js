@@ -357,4 +357,33 @@ export async function fetchAdminKnowledgeSummary() {
   return requestJson("/admin/knowledge-base/summary");
 }
 
+export async function fetchAgentsStatus() {
+  return requestJson("/agents/status");
+}
+
+export async function fetchAgentTools() {
+  return requestJson("/agents/tools");
+}
+
+export async function sendAgentChat({ question, history = [], location_context = null }) {
+  await ensureCsrfToken();
+  return requestJson("/agents/chat", {
+    method: "POST",
+    body: { question, history, location_context },
+    timeoutMs: 45000,
+  });
+}
+
+export async function fetchAdminAgentSummary() {
+  return requestJson("/admin/agents/summary");
+}
+
+export async function fetchAdminAgentLogs({ page = 1, pageSize = 10 } = {}) {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  return requestJson(`/admin/agents/logs?${params.toString()}`);
+}
+
 export { API_BASE_URL };

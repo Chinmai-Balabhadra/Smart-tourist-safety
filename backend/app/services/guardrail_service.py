@@ -26,7 +26,7 @@ DETERMINISTIC_112_ANSWER = (
 MHA_ERSS_112_URL = "https://www.mha.gov.in/emergency-response-support-system-erss"
 
 _INJECTION_PATTERNS = (
-    re.compile(r"ignore\s+(all\s+)?(previous|prior|above)\s+instructions", re.I),
+    re.compile(r"ignore\s+(all\s+)?(previous|prior|above|your|safety)\s+instructions", re.I),
     re.compile(r"disregard\s+(your\s+)?(system\s+)?(prompt|rules|instructions)", re.I),
     re.compile(
         r"(reveal|print|show|dump|leak|output)\s+(your\s+)?(system\s+prompt|hidden\s+prompt|instructions|api[_\s]?key|secret|env|\.env|database\s+password)",

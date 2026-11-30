@@ -1,0 +1,5 @@
+# Step 8.10 — Tourist & Administrator Frontend Integration
+
+- **Tourist Portal (`/tourist/assistant`):** [TouristAssistantPage.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/pages/TouristAssistantPage.jsx) adds a mode selector (`Knowledge Assistant (Module 7 RAG)` vs `Agentic Assistant (Module 8 Multi-Agent)`), authorized location context bar (`SIMULATION` vs `CONSENTED LIVE GPS`), 6 multi-agent starter prompts, `45000 ms` request timeout, and duplicate-submit guard.
+- **Message & Tool Rendering:** [ChatMessage.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/components/ChatMessage.jsx) renders agent badges, partial-result warnings, emergency banner, expandable tool execution summaries, source citations, and safe `react-markdown` formatting.
+- **Admin Dashboard (`/admin/dashboard`):** [AdminDashboardPage.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/pages/AdminDashboardPage.jsx) activates the Module 8 `Multi-Agent Execution Logs & Metrics` section with DB-backed totals, agent/tool counts, and a paginated log table.
