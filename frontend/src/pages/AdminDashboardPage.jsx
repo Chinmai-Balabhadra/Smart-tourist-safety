@@ -84,6 +84,22 @@ export default function AdminDashboardPage() {
     loadUsers(page, agentPage);
   }, [page, agentPage, loadUsers]);
 
+  // Debounced refresh of DB-only incident & overview metrics when new incident_reported notification arrives
+  const latestNotifId = notifications[0]?.id;
+  const latestNotifType = notifications[0]?.notification_type;
+  useEffect(() => {
+    if (!latestNotifId || latestNotifType !== "incident_reported") return;
+    const timer = setTimeout(async () => {
+      const [sumRes, ovRes] = await Promise.all([
+        fetchAdminIncidentsSummary(),
+        fetchAdminDashboardSummary(),
+      ]);
+      if (sumRes.ok && sumRes.data) setIncidentSummary(sumRes.data);
+      if (ovRes.ok && ovRes.data) setAdminOverview(ovRes.data);
+    }, 900);
+    return () => clearTimeout(timer);
+  }, [latestNotifId, latestNotifType]);
+
   const handleLogout = async () => {
     await logout();
     navigate("/login", { replace: true });
@@ -246,7 +262,7 @@ export default function AdminDashboardPage() {
                   <div>
                     <p className="font-semibold text-slate-900">
                       {!n.is_read && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-rose-600" />}
-                      {n.is_demo ? "[DEMO] " : ""}
+                      {n.is_demo && !String(n.title || "").startsWith("[DEMO]") ? "[DEMO] " : ""}
                       {n.title}
                     </p>
                     <p className="text-slate-600">{n.message}</p>

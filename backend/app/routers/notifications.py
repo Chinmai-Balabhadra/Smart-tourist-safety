@@ -15,6 +15,7 @@ from app.schemas.notification import (
     MarkAllReadResponse,
     NotificationItemResponse,
     NotificationListResponse,
+    NotificationReadResponse,
     UnreadCountResponse,
 )
 from app.services.notification_service import (
@@ -73,7 +74,7 @@ def get_my_unread_count(
 
 @router.patch(
     "/notifications/{notification_id}/read",
-    response_model=NotificationItemResponse,
+    response_model=NotificationReadResponse,
     summary="Mark a single owned notification as read",
 )
 def mark_one_notification_read(
@@ -81,14 +82,17 @@ def mark_one_notification_read(
     _: None = Depends(require_csrf),
     current_user: User = Depends(get_current_active_user),
     db: Session = Depends(get_db),
-) -> NotificationItemResponse:
+) -> NotificationReadResponse:
     row = mark_notification_read(db, notification_id=notification_id, user_id=current_user.id)
     if row is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Notification not found.",
         )
-    return NotificationItemResponse.model_validate(row)
+    unread = get_unread_count(db, current_user.id)
+    payload = NotificationItemResponse.model_validate(row).model_dump()
+    payload["unread_count"] = unread
+    return NotificationReadResponse(**payload)
 
 
 @router.post(

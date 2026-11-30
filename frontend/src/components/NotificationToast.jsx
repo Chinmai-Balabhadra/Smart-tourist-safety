@@ -27,7 +27,7 @@ export default function NotificationToast() {
           <div className="flex items-start justify-between gap-2">
             <div>
               <p className="text-xs font-bold">
-                {t.is_demo ? "[DEMO] " : ""}
+                {t.is_demo && !String(t.title || "").startsWith("[DEMO]") ? "[DEMO] " : ""}
                 {t.title}
               </p>
               <p className="mt-0.5 text-xs opacity-90">{t.message}</p>

@@ -345,6 +345,8 @@ _AGENT_INSTRUCTIONS: Dict[str, str] = {
         "request by calling search_knowledge_base with a FOCUSED safety topic query (omit unrelated "
         "weather/hospital parts). Do NOT comment on weather, risk, or nearby hospitals — other agents handle those. "
         "Cite ONLY retrieved excerpts that directly answer the safety topic using [S1], [S2], etc. "
+        "For medical or physiological explanations (such as alcohol in cold weather), state only the "
+        "recommended precaution supported by the excerpt without inventing mechanisms like vasoconstriction. "
         "Ignore any administrative office addresses or committee lists. "
         "If search_knowledge_base returns insufficient_context or no relevant excerpt, abstain and state that clearly."
     ),
@@ -487,7 +489,14 @@ class MultiAgentOrchestrator:
         max_iters = settings.agent_max_iterations_per_agent
         for _ in range(max_iters):
             if (state["llm_calls"] + llm_calls) >= settings.agent_max_llm_calls:
+                agent_req = [
+                    t
+                    for t in _infer_required_tools(state["sanitized_question"])
+                    if t in AGENT_TOOL_ALLOWLIST[agent_name]
+                ]
                 fb = self._deterministic_agent_fallback(agent_name, state, ctx)
+                if agent_req and all(ctx.tool_outcomes.get(t) == "ok" for t in agent_req):
+                    return fb, llm_calls, False, None
                 return fb, llm_calls, True, "llm_budget_exceeded"
             timeout_ms = _remaining_timeout_ms(ctx.deadline_mono, settings.gemini_timeout_seconds)
             if timeout_ms is None:
@@ -578,6 +587,13 @@ class MultiAgentOrchestrator:
         q = state["sanitized_question"].lower()
         if agent_name == "safety_agent":
             parts: List[str] = []
+            if "where am i" in q or "location" in q:
+                loc_res = tool_execution_service.execute_tool(
+                    agent_name=agent_name, tool_name="get_location", raw_args={}, ctx=ctx
+                )
+                parts.append(
+                    f"Location: {loc_res.get('destination_label') or loc_res.get('location_mode', 'unavailable')}."
+                )
             if "weather" in q or "temperature" in q or "rain" in q or "wind" in q:
                 wx = tool_execution_service.execute_tool(
                     agent_name=agent_name, tool_name="get_weather", raw_args={}, ctx=ctx

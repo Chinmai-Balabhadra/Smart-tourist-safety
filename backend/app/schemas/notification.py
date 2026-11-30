@@ -32,6 +32,10 @@ class NotificationItemResponse(BaseModel):
     read_at: Optional[datetime] = None
 
 
+class NotificationReadResponse(NotificationItemResponse):
+    unread_count: int
+
+
 class NotificationListResponse(BaseModel):
     items: List[NotificationItemResponse]
     total: int

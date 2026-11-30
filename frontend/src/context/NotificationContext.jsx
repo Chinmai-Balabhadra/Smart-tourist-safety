@@ -69,7 +69,9 @@ export function NotificationProvider({ children }) {
       setNotifications((prev) =>
         prev.map((n) => (n.id === notificationId ? { ...n, is_read: true, read_at: res.data.read_at } : n)),
       );
-      setUnreadCount((prev) => Math.max(0, prev - 1));
+      if (typeof res.data.unread_count === "number") {
+        setUnreadCount(res.data.unread_count);
+      }
     }
     return res;
   }, []);

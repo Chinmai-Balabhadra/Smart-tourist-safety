@@ -196,20 +196,21 @@ def notify_geofence_events(
         zone_name, zone_severity, is_demo = geofence_names.get(
             ev.geofence_id, ("Demonstration Zone", "moderate", True)
         )
+        clean_zone_name = zone_name.removeprefix("[DEMO]").strip()
         prefix = "[DEMO] " if is_demo else ""
         if ev.event_type == "entry":
             ntype = "geofence_entry"
             sev = "critical" if zone_severity == "high" else "warning"
-            title = f"{prefix}Entered {zone_name}"
+            title = f"{prefix}Entered {clean_zone_name}"
             msg = (
-                f"{'Demonstration alert: ' if is_demo else ''}Entered {zone_name} "
+                f"{'Demonstration alert: ' if is_demo else ''}Entered {clean_zone_name} "
                 f"({zone_severity} severity). Follow local safety advisories."
             )
         else:
             ntype = "geofence_exit"
             sev = "info"
-            title = f"{prefix}Exited {zone_name}"
-            msg = f"{'Demonstration alert: ' if is_demo else ''}Exited {zone_name}."
+            title = f"{prefix}Exited {clean_zone_name}"
+            msg = f"{'Demonstration alert: ' if is_demo else ''}Exited {clean_zone_name}."
 
         try:
             row, was_new = create_notification(

@@ -67,6 +67,14 @@ export default function TouristDashboardPage() {
 
   const hasSummary = Boolean(summary);
   const latestRisk = summary?.latest_risk || null;
+  const riskMatchesSelected = Boolean(
+    latestRisk &&
+      locationCtx?.destination_label &&
+      latestRisk.destination_label &&
+      locationCtx.destination_label
+        .toLowerCase()
+        .includes(latestRisk.destination_label.split("—")[0].trim().toLowerCase()),
+  );
   const riskLabel = !hasSummary ? "Unavailable" : latestRisk?.overall_risk_level || "Unknown";
   const riskStyle = getRiskLevelStyle(riskLabel);
   const counts = summary?.counts || null;
@@ -193,7 +201,7 @@ export default function TouristDashboardPage() {
       <section aria-label="Safety overview metrics" className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Overall Risk Level
+            Latest Saved Risk
           </p>
           <div className="mt-2 flex items-center gap-2">
             <span
@@ -203,12 +211,21 @@ export default function TouristDashboardPage() {
             >
               {riskLabel}
             </span>
+            {latestRisk && (
+              <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-700">
+                {latestRisk.location_source === "simulation" ? "Sim" : "Live GPS"}
+              </span>
+            )}
           </div>
           <p className="mt-2 text-xs text-slate-500">
             {!hasSummary
               ? "Dashboard summary unavailable — missing data is not treated as safe."
               : latestRisk
-                ? `Assessed ${formatTimestampReadable(latestRisk.assessed_at)}`
+                ? `${latestRisk.destination_label || "Saved location"} • ${formatTimestampReadable(latestRisk.assessed_at)}${
+                    locationCtx && !riskMatchesSelected
+                      ? " (Current selected location unassessed: Unknown)"
+                      : ""
+                  }`
                 : "No assessment yet — missing data is not treated as safe."}
           </p>
         </article>
@@ -329,7 +346,7 @@ export default function TouristDashboardPage() {
                 <li key={ev.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
                   <div>
                     <p className="font-semibold text-slate-900">
-                      {ev.is_demo ? "[DEMO] " : ""}
+                      {ev.is_demo && !String(ev.geofence_name || "").startsWith("[DEMO]") ? "[DEMO] " : ""}
                       {ev.event_type === "entry" ? "Entered" : "Exited"} {ev.geofence_name}
                     </p>
                     <p className="text-slate-500">Severity: {ev.severity}</p>
@@ -406,7 +423,7 @@ export default function TouristDashboardPage() {
                         {!n.is_read && (
                           <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-teal-600" />
                         )}
-                        {n.is_demo ? "[DEMO] " : ""}
+                        {n.is_demo && !String(n.title || "").startsWith("[DEMO]") ? "[DEMO] " : ""}
                         {n.title}
                       </p>
                       <p className="text-slate-600">{n.message}</p>
