@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 8 — ReAct Agent and Multi-Agent System (Backend, LangGraph Orchestration, 8 Read-Only Tools, Alembic `0007_add_agent_logs`, Grounded Facility & RAG Enforcement, Startup RAG Preload, Location & Fallback Hardening, 76 Backend Tests + 24 Frontend Tests + Production Build + Live Gemini Probes Complete)
+**Current Progress:** Module 8 — ReAct Agent and Multi-Agent System (**COMPLETED WITH WARNINGS** at commit `210e018`: LangGraph Orchestration, 8 Read-Only Tools, Alembic `0007_add_agent_logs`, 76 Backend Tests + 24 Frontend Tests + Vite Build + 22-Scenario Mocked Eval + Controlled Live & Manual Microsoft Edge Verification Complete)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -199,8 +199,11 @@ flowchart TD
 - **Execution Limits (`backend/app/core/config.py`):** Max `6` tool calls/request, max `3` iterations/agent, max `3` agents/request, max `6` LLM calls/request, `15.0s` per-tool timeout, `40.0s` overall deadline (`45000 ms` frontend timeout), `10 req / 60s` per-user rate limit.
 - **Database Schema (`0007_add_agent_logs`):** Stores sanitized execution metadata (`execution_id`, `selected_agents`, `executed_tools`, `tool_summaries`, `status`, `duration_ms`, `location_mode`) with zero raw prompts, answers, or GPS coordinates.
 - **APIs:** `POST /api/v1/agents/chat`, `GET /api/v1/agents/status`, `GET /api/v1/agents/tools`, `GET /api/v1/admin/agents/logs`, `GET /api/v1/admin/agents/summary`.
-- **Evaluation (`scripts/evaluate_agents.py`):** 22-scenario mocked evaluation (`22/22` routing, `21/22` tool coverage, `22/22` guardrail completion); controlled live Gemini verified single-agent weather (`4437 ms`), multi-agent Safety + Knowledge (`11342 ms`), Phagwara simulation (`12436 ms`, `search_knowledge_base` `14 ms`, `partial` on Overpass 504/ConnectError), and missing-location (`4281 ms`, `error_category=missing_location`, RAG `31 ms`).
-- **Known Limitations:** Free-tier Gemini quota limits apply to multi-agent turns; regex PII scrubbing covers emails/secret tokens rather than arbitrary free-text names; interactive browser check of `/tourist/assistant` Agentic mode and `/admin/dashboard` execution logs is pending user confirmation.
+- **Verification & Evaluation:**
+  - *Automated:* `76` backend tests passed, `24` frontend tests passed, Vite build (`284` modules) passed; 22-scenario **mocked** evaluation (`scripts/evaluate_agents.py`, not live production accuracy) scored `22/22` (`100%`) routing, `21/22` (`95.5%`) required tool coverage, `22/22` (`100%`) status/guardrail completion, `5/5` (`100%`) injection rejection.
+  - *Controlled Live Probes:* Phagwara simulation (`12436 ms`, `search_knowledge_base` `14 ms`) and missing-location (`4281 ms`, `error_category=missing_location`, RAG `31 ms`).
+  - *Manual Microsoft Edge Verification:* Phagwara 3-agent test (`21.25 s`, all 5 tools `OK`, `5` hospitals within `5 km`, `4` source cards, partial-result banner warning), Missing-location test (`5.66 s`, `Unknown` risk, `4` KB passages / `3` source cards, facility unavailable due to missing location), and Admin dashboard execution metrics/logs.
+- **Remaining Limitations (Deferred to Module 10):** Intermittent Overpass failures; Gemini free-tier quota limits; partial-result banner appearing despite all 5 tools succeeding; `95.5%` mocked tool coverage; non-blocking `sentence-transformers` `FutureWarning`; medical grounding error (alcohol explanation described vasoconstriction instead of peripheral vasodilation); unconfirmed browser-refresh location persistence; `sessionStorage` location privacy/cleanup review; regex PII scrubbing covers emails/tokens rather than arbitrary names.
 
 ---
 
