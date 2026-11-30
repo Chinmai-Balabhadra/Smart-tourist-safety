@@ -1,0 +1,7 @@
+# Step 7.14 — Chatbot Frontend Integration
+
+Implemented responsive chatbot UI and dashboard integration:
+- Route `/tourist/assistant` -> [TouristAssistantPage.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/pages/TouristAssistantPage.jsx)
+- Components: [AssistantStatus.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/components/AssistantStatus.jsx), [ChatMessage.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/components/ChatMessage.jsx), [ChatInput.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/components/ChatInput.jsx), [SourceCitationCard.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/components/SourceCitationCard.jsx), and helpers in [assistant.js](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/utils/assistant.js).
+- Features: 6 starter safety questions, bounded conversation history (last 4 turns), duplicate-submit prevention, safe plain-text rendering (no `dangerouslySetInnerHTML`), retry/clear actions, `30000 ms` request timeout, and academic disclaimer.
+- Integrated into [Navbar.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/components/Navbar.jsx), [TouristDashboardPage.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/pages/TouristDashboardPage.jsx), and [AdminDashboardPage.jsx](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/src/pages/AdminDashboardPage.jsx) (Admin Knowledge Base & Gemini Readiness card).

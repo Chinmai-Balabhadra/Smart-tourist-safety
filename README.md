@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 6 — Weather, Emergency Facilities and Rule-Based Risk Assessment (**COMPLETED WITH WARNINGS**; Commit `6e7767a`, Alembic `0005_add_risk_assessments`, 52 Backend Tests + 19 Frontend Tests + Production Build Passing, Core Manual Browser Verification Passed; Deferred UI/Mobile Checks Tracked for Module 10)
+**Current Progress:** Module 7 — Gemini AI Assistant and Retrieval-Augmented Generation (Backend, Frontend, Alembic `0006_add_knowledge_documents`, FAISS Index `2,912` Chunks, 61 Backend Tests + 21 Frontend Tests + Production Build + Live Gemini RAG Probes Complete; Interactive Browser UI Check Pending User Confirmation)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -151,6 +151,28 @@ npm.cmd run dev
   3. Trigger `POST /api/v1/risk/assess` to evaluate deterministic weather + PostGIS geofence rules cleanly and persist results to personal history.
 - **Admin Safety Overview (`/admin/dashboard`):** Displays aggregated risk counts, recent snapshots (`DEMO` badged), and sanitized readiness indicators for OpenWeatherMap, Overpass API, and Nominatim.
 - **Module 6 Status (`COMPLETED WITH WARNINGS`):** Manual Edge verification passed for live weather, Manali simulation, geofence visualization, Moderate risk assessment + rule explanations, saved history, `All Facilities` (8), `Hospitals` (6), `Police Stations` (2), distance sorting, cache reuse/labelling, and OpenStreetMap links. Known limitations/deferred Module 10 checks: intermittent Overpass provider connectivity, possible duplicate Civil Hospital OSM listings, offline demo fallback UI verification, facility markers & `Center Map` visual check, backend-vs-frontend timeout margin under slow upstream conditions, and remaining desktop/mobile responsive browser checks.
+
+---
+
+## Module 7 Gemini AI Assistant & RAG Knowledge Base
+
+- **Gemini API & Model:** Uses official `google-genai==3.6.1` SDK with free-tier `gemini-3.5-flash-lite` (`GEMINI_TEMPERATURE=0.2`, `GEMINI_MAX_OUTPUT_TOKENS=650`, `GEMINI_TIMEOUT_SECONDS=20.0`, `GEMINI_API_KEY` stored strictly in `backend/.env`).
+- **AI & RAG Dependencies (`backend/requirements.txt`, CPU-only):** `google-genai==3.6.1`, `sentence-transformers==6.3.0`, `faiss-cpu==1.16.0`, `langchain==1.5.2`, `langchain-core==1.8.5`, `langchain-text-splitters==1.2.0`, `PyMuPDF==2.2`.
+- **Authoritative Knowledge Base (`knowledge_base/metadata.json`):** 10 verified English PDFs (1,130 total pages) from NDMA India (Earthquake, Floods, Landslides & Snow Avalanches, Cooling Centres/Heatwave, Cold Wave & Frost, Thunderstorm/Lightning, Boat Safety, GLOFs), Indian Red Cross Society (Indian First Aid Manual), and IMD Pune (Weather & Health Advisory).
+- **Ingestion, Chunking & FAISS Indexing:**
+  - `PyMuPDF` extracts normalized text with conservative header/footer cleanup and SHA-256 deduplication; `RecursiveCharacterTextSplitter.from_huggingface_tokenizer` splits text into `200`-token chunks (`35`-token overlap), generating `2,912` chunks.
+  - `sentence-transformers/all-MiniLM-L6-v2` (CPU, `384`-dim L2-normalized embeddings) indexes into local `faiss.IndexFlatIP` (`knowledge_base/vector_store/`, excluded from Git) and syncs metadata to PostgreSQL (`0006_add_knowledge_documents`).
+- **RAG & Guardrails Architecture:** `Input Guardrails (length, prompt injection, secret protection, out-of-scope, 112 emergency detection)` &rarr; `FAISS Top-4 Retrieval (threshold 0.42)` &rarr; `Gemini Grounded Prompt ([S1], [S2])` &rarr; `Citation Validation`.
+- **Chatbot APIs:** `POST /api/v1/assistant/chat` (CSRF + per-user rate limit), `GET /api/v1/assistant/status`, `GET /api/v1/assistant/knowledge-base`, `GET /api/v1/admin/knowledge-base/summary` (admin RBAC).
+- **Frontend Route (`/tourist/assistant`):** Responsive chatbot UI with starter safety questions, validated source citation cards, insufficient-context notices, retry/clear actions, and Admin Dashboard readiness card.
+- **Rebuilding & Evaluation Commands:**
+  ```powershell
+  cd backend
+  .\.venv\Scripts\python.exe scripts\build_knowledge_base.py
+  .\.venv\Scripts\python.exe scripts\evaluate_rag.py
+  ```
+- **Measured Evaluation Results (24-question set, `RAG_TOP_K=4`, `RAG_SIMILARITY_THRESHOLD=0.42`):** Retrieval Hit@4 `18/18 (100.0%)`, MRR `1.000`, Insufficient-Context Handling `2/2 (100.0%)`, Guardrail Pass Rate `4/4 (100.0%)`, Live Gemini Citation Validity `3/3 (100.0%)`.
+- **Known Limitations:** `112.gov.in` failed TLS verification (self-signed cert) and `tourism.gov.in` returned HTTP 403, so `112` emergency guidance is enforced via deterministic guardrails; NDMA `heatwaveguidelines.pdf` is image-only/scanned (`Cooling_Centre_Guidelines.pdf` and IMD `health.pdf` used instead); interactive browser UI check of `/tourist/assistant` is pending manual confirmation.
 
 ---
 

@@ -114,6 +114,29 @@ class Settings(BaseSettings):
         alias="FACILITIES_MAX_RADIUS_METERS",
     )
 
+    # Module 7 — Gemini AI & RAG Configuration
+    gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")
+    gemini_model: str = Field(default="gemini-3.5-flash-lite", alias="GEMINI_MODEL")
+    gemini_timeout_seconds: float = Field(default=20.0, alias="GEMINI_TIMEOUT_SECONDS")
+    gemini_max_output_tokens: int = Field(default=650, alias="GEMINI_MAX_OUTPUT_TOKENS")
+    gemini_temperature: float = Field(default=0.2, alias="GEMINI_TEMPERATURE")
+    rag_top_k: int = Field(default=4, alias="RAG_TOP_K")
+    rag_chunk_size: int = Field(default=200, alias="RAG_CHUNK_SIZE")
+    rag_chunk_overlap: int = Field(default=35, alias="RAG_CHUNK_OVERLAP")
+    rag_embedding_model: str = Field(
+        default="sentence-transformers/all-MiniLM-L6-v2",
+        alias="RAG_EMBEDDING_MODEL",
+    )
+    rag_similarity_threshold: float = Field(default=0.42, alias="RAG_SIMILARITY_THRESHOLD")
+    assistant_rate_limit_max_requests: int = Field(
+        default=12,
+        alias="ASSISTANT_RATE_LIMIT_MAX_REQUESTS",
+    )
+    assistant_rate_limit_window_seconds: int = Field(
+        default=60,
+        alias="ASSISTANT_RATE_LIMIT_WINDOW_SECONDS",
+    )
+
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
@@ -166,6 +189,20 @@ class Settings(BaseSettings):
         upper = stripped.upper()
         return bool(
             stripped
+            and "DEFERRED" not in upper
+            and "REPLACE" not in upper
+            and "CHANGE_ME" not in upper
+            and "YOUR_" not in upper
+            and "PLACEHOLDER" not in upper
+        )
+
+    @property
+    def is_gemini_configured(self) -> bool:
+        stripped = self.gemini_api_key.strip()
+        upper = stripped.upper()
+        return bool(
+            stripped
+            and len(stripped) >= 16
             and "DEFERRED" not in upper
             and "REPLACE" not in upper
             and "CHANGE_ME" not in upper

@@ -51,6 +51,10 @@ backups/
 /model_cache/
 huggingface_cache/
 knowledge_base/faiss_index/
+knowledge_base/vector_store/
+knowledge_base/chunks/
+knowledge_base/processed_documents/
+knowledge_base/raw_documents/*.pdf
 data/raw/
 
 # OS & IDE files

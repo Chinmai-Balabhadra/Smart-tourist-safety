@@ -336,4 +336,25 @@ export async function fetchAdminRiskSummary() {
   return requestJson("/admin/risk/summary");
 }
 
+export async function fetchAssistantStatus() {
+  return requestJson("/assistant/status");
+}
+
+export async function fetchAssistantKnowledgeBase() {
+  return requestJson("/assistant/knowledge-base");
+}
+
+export async function sendAssistantChat({ question, history = [] }) {
+  await ensureCsrfToken();
+  return requestJson("/assistant/chat", {
+    method: "POST",
+    body: { question, history },
+    timeoutMs: 30000,
+  });
+}
+
+export async function fetchAdminKnowledgeSummary() {
+  return requestJson("/admin/knowledge-base/summary");
+}
+
 export { API_BASE_URL };

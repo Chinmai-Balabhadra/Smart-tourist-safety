@@ -13,6 +13,7 @@ import NotFoundPage from "./pages/NotFoundPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import SystemStatusPage from "./pages/SystemStatusPage";
+import TouristAssistantPage from "./pages/TouristAssistantPage";
 import TouristDashboardPage from "./pages/TouristDashboardPage";
 import TouristIncidentDetailPage from "./pages/TouristIncidentDetailPage";
 import TouristIncidentsPage from "./pages/TouristIncidentsPage";
@@ -51,6 +52,14 @@ export default function App() {
               element={
                 <RoleProtectedRoute allowedRoles={["tourist"]}>
                   <TouristSafetyPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/tourist/assistant"
+              element={
+                <RoleProtectedRoute allowedRoles={["tourist"]}>
+                  <TouristAssistantPage />
                 </RoleProtectedRoute>
               }
             />

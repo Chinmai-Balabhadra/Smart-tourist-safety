@@ -6,10 +6,10 @@ import { fetchCurrentLocationSession, fetchMyIncidents } from "../services/api";
 
 const UPCOMING_TOURIST_MODULES = [
   {
-    name: "AI Safety Assistant",
-    module: "Module 7 — Not Yet Implemented",
+    name: "Multi-Step Agentic Safety Copilot",
+    module: "Module 8 — Upcoming",
     detail:
-      "Gemini + FAISS RAG safety Q&A backed by curated official guidelines.",
+      "LangGraph / ReAct orchestration combining live weather, geofencing, and RAG tools.",
   },
 ];
 
@@ -97,6 +97,12 @@ export default function TouristDashboardPage() {
               className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
             >
               Safety &amp; Weather
+            </Link>
+            <Link
+              to="/tourist/assistant"
+              className="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-indigo-800"
+            >
+              AI Safety Assistant
             </Link>
             <Link
               to="/profile"
@@ -220,6 +226,23 @@ export default function TouristDashboardPage() {
               className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
             >
               Open Safety &amp; Weather &rarr;
+            </Link>
+          </article>
+          <article className="rounded-xl border border-indigo-200 bg-white p-5 shadow-sm">
+            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+              Module 7 &mdash; Active
+            </span>
+            <h3 className="mt-2.5 text-base font-semibold text-slate-900">
+              AI Safety Assistant (RAG)
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Ask Gemini-powered tourist safety questions grounded in official NDMA, IMD, and Indian Red Cross documents with source citations.
+            </p>
+            <Link
+              to="/tourist/assistant"
+              className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Open AI Assistant &rarr;
             </Link>
           </article>
         </div>

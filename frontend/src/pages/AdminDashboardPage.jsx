@@ -6,6 +6,7 @@ import { useAuth } from "../context/AuthContext";
 import {
   extractErrorMessage,
   fetchAdminIncidentsSummary,
+  fetchAdminKnowledgeSummary,
   fetchAdminRiskSummary,
   fetchAdminUsers,
 } from "../services/api";
@@ -26,6 +27,7 @@ export default function AdminDashboardPage() {
   const [usersData, setUsersData] = useState({ items: [], total: 0, page: 1, page_size: 10 });
   const [incidentSummary, setIncidentSummary] = useState(null);
   const [riskSummary, setRiskSummary] = useState(null);
+  const [kbSummary, setKbSummary] = useState(null);
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -33,16 +35,20 @@ export default function AdminDashboardPage() {
   const loadUsers = useCallback(async (targetPage) => {
     setLoading(true);
     setError("");
-    const [res, sumRes, riskRes] = await Promise.all([
+    const [res, sumRes, riskRes, kbRes] = await Promise.all([
       fetchAdminUsers(targetPage, 10),
       fetchAdminIncidentsSummary(),
       fetchAdminRiskSummary(),
+      fetchAdminKnowledgeSummary(),
     ]);
     if (sumRes.ok && sumRes.data) {
       setIncidentSummary(sumRes.data);
     }
     if (riskRes.ok && riskRes.data) {
       setRiskSummary(riskRes.data);
+    }
+    if (kbRes.ok && kbRes.data) {
+      setKbSummary(kbRes.data);
     }
     if (res.ok && res.data) {
       setUsersData(res.data);
@@ -366,6 +372,68 @@ export default function AdminDashboardPage() {
           </div>
         ) : (
           <p className="mt-3 text-xs text-slate-500">Loading risk assessment summary...</p>
+        )}
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-slate-900">
+              AI Knowledge Base &amp; Gemini RAG Readiness (Module 7)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Indexed authoritative document counts, FAISS vector store readiness, and Gemini configuration status (no secrets exposed).
+            </p>
+          </div>
+          {kbSummary && (
+            <div className="flex flex-wrap gap-2 text-xs">
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  kbSummary.faiss_ready
+                    ? "bg-emerald-50 text-emerald-800"
+                    : "bg-rose-50 text-rose-800"
+                }`}
+              >
+                FAISS: {kbSummary.faiss_ready ? "Ready" : "Unavailable"}
+              </span>
+              <span
+                className={`rounded-full px-2.5 py-0.5 font-semibold ${
+                  kbSummary.gemini_configured
+                    ? "bg-emerald-50 text-emerald-800"
+                    : "bg-amber-50 text-amber-800"
+                }`}
+              >
+                Gemini: {kbSummary.gemini_configured ? `Configured (${kbSummary.gemini_model})` : "Not Configured"}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {kbSummary ? (
+          <div className="mt-4 grid gap-3 sm:grid-cols-4">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs text-slate-500">Indexed Documents</p>
+              <p className="mt-1 text-xl font-bold text-slate-900">{kbSummary.indexed_documents}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs text-slate-500">Total Chunks</p>
+              <p className="mt-1 text-xl font-bold text-slate-900">{kbSummary.total_chunks}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs text-slate-500">Embedding Model</p>
+              <p className="mt-1 truncate font-mono text-xs font-semibold text-slate-900">
+                {kbSummary.embedding_model}
+              </p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs text-slate-500">Last Indexed</p>
+              <p className="mt-1 text-xs font-semibold text-slate-900">
+                {kbSummary.last_indexed_at ? formatTimestampReadable(kbSummary.last_indexed_at) : "Never"}
+              </p>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-slate-500">Loading knowledge base summary...</p>
         )}
       </section>
 
