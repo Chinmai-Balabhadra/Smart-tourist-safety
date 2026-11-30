@@ -9,12 +9,16 @@ from app.core.logging_config import configure_logging
 from app.routers.admin import router as admin_router
 from app.routers.admin_geofences import router as admin_geofences_router
 from app.routers.admin_incidents import router as admin_incidents_router
+from app.routers.admin_risk import router as admin_risk_router
 from app.routers.auth import router as auth_router
+from app.routers.facilities import router as facilities_router
 from app.routers.geofences import router as geofences_router
 from app.routers.health import router as health_router
 from app.routers.incidents import router as incidents_router
 from app.routers.location import router as location_router
+from app.routers.risk import router as risk_router
 from app.routers.users import router as users_router
+from app.routers.weather import router as weather_router
 
 
 settings = get_settings()
@@ -61,3 +65,7 @@ app.include_router(geofences_router, prefix="/api/v1")
 app.include_router(admin_geofences_router, prefix="/api/v1")
 app.include_router(incidents_router, prefix="/api/v1")
 app.include_router(admin_incidents_router, prefix="/api/v1")
+app.include_router(weather_router, prefix="/api/v1")
+app.include_router(facilities_router, prefix="/api/v1")
+app.include_router(risk_router, prefix="/api/v1")
+app.include_router(admin_risk_router, prefix="/api/v1")

@@ -17,6 +17,7 @@ import TouristDashboardPage from "./pages/TouristDashboardPage";
 import TouristIncidentDetailPage from "./pages/TouristIncidentDetailPage";
 import TouristIncidentsPage from "./pages/TouristIncidentsPage";
 import TouristMapPage from "./pages/TouristMapPage";
+import TouristSafetyPage from "./pages/TouristSafetyPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
 
 export default function App() {
@@ -42,6 +43,14 @@ export default function App() {
               element={
                 <RoleProtectedRoute allowedRoles={["tourist"]}>
                   <TouristMapPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/tourist/safety"
+              element={
+                <RoleProtectedRoute allowedRoles={["tourist"]}>
+                  <TouristSafetyPage />
                 </RoleProtectedRoute>
               }
             />

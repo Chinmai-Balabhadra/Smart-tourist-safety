@@ -20,6 +20,7 @@ import {
   DEFAULT_INDIA_ZOOM,
   getGeofenceStyle,
 } from "../utils/geolocation";
+import { formatDistanceM } from "../utils/safety";
 
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: markerIcon2x,
@@ -35,6 +36,22 @@ const TOURIST_ICON = new L.Icon({
   iconAnchor: [12, 41],
   popupAnchor: [1, -34],
   shadowSize: [41, 41],
+});
+
+const HOSPITAL_ICON = L.divIcon({
+  className: "sts-facility-marker",
+  html: '<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:#dc2626;color:#ffffff;font-weight:700;font-size:15px;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.35);">+</div>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
+  popupAnchor: [0, -14],
+});
+
+const POLICE_ICON = L.divIcon({
+  className: "sts-facility-marker",
+  html: '<div style="display:flex;align-items:center;justify-content:center;width:28px;height:28px;border-radius:9999px;background:#1d4ed8;color:#ffffff;font-weight:700;font-size:12px;border:2px solid #ffffff;box-shadow:0 2px 6px rgba(15,23,42,0.35);">P</div>',
+  iconSize: [28, 28],
+  iconAnchor: [14, 14],
+  popupAnchor: [0, -14],
 });
 
 function ViewportController({ targetCenter, targetZoom, focusTrigger }) {
@@ -64,6 +81,8 @@ function MapClickHandler({ enabled, onMapClick }) {
 
 export default function LeafletMap({
   geofences = [],
+  facilities = [],
+  searchRadiusOverlay = null,
   position = null,
   mode = "live",
   viewTarget = null,
@@ -261,6 +280,84 @@ export default function LeafletMap({
                 </Marker>
               </>
             )}
+
+          {searchRadiusOverlay &&
+            Number.isFinite(searchRadiusOverlay.latitude) &&
+            Number.isFinite(searchRadiusOverlay.longitude) &&
+            Number.isFinite(searchRadiusOverlay.radius_m) &&
+            searchRadiusOverlay.radius_m > 0 && (
+              <Circle
+                center={[searchRadiusOverlay.latitude, searchRadiusOverlay.longitude]}
+                radius={searchRadiusOverlay.radius_m}
+                pathOptions={{
+                  color: "#0e7490",
+                  fillColor: "#06b6d4",
+                  fillOpacity: 0.06,
+                  weight: 1.5,
+                  dashArray: "6 6",
+                }}
+              />
+            )}
+
+          {Array.isArray(facilities) &&
+            facilities.map((facility) => {
+              if (
+                !Number.isFinite(facility?.latitude) ||
+                !Number.isFinite(facility?.longitude)
+              ) {
+                return null;
+              }
+              const isHospital = facility.category === "hospital";
+              return (
+                <Marker
+                  key={`facility-${facility.osm_type}-${facility.osm_id}`}
+                  position={[facility.latitude, facility.longitude]}
+                  icon={isHospital ? HOSPITAL_ICON : POLICE_ICON}
+                >
+                  <Popup>
+                    <div className="min-w-[200px] space-y-1 text-xs">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
+                            isHospital
+                              ? "bg-red-100 text-red-900"
+                              : "bg-blue-100 text-blue-900"
+                          }`}
+                        >
+                          {isHospital ? "Hospital" : "Police Station"}
+                        </span>
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                          Approx. {formatDistanceM(facility.distance_m)}
+                        </span>
+                      </div>
+                      <p className="font-semibold text-slate-900">{facility.name}</p>
+                      {facility.address && (
+                        <p className="text-slate-600">{facility.address}</p>
+                      )}
+                      {facility.phone && (
+                        <p className="text-slate-700">Phone: {facility.phone}</p>
+                      )}
+                      {facility.opening_hours && (
+                        <p className="text-slate-600">Hours: {facility.opening_hours}</p>
+                      )}
+                      {facility.emergency_tag && (
+                        <p className="text-slate-600">Emergency: {facility.emergency_tag}</p>
+                      )}
+                      {facility.osm_url && (
+                        <a
+                          href={facility.osm_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-block font-medium text-sky-700 underline hover:text-sky-900"
+                        >
+                          View on OpenStreetMap
+                        </a>
+                      )}
+                    </div>
+                  </Popup>
+                </Marker>
+              );
+            })}
         </MapContainer>
 
         {!position && !previewCircle && (!previewPolygonVertices || previewPolygonVertices.length === 0) && (
@@ -302,6 +399,22 @@ export default function LeafletMap({
           <span className="h-3 w-3 rounded-sm border-2 border-teal-700 bg-teal-400/40" />
           Other Demo Zone
         </span>
+        {Array.isArray(facilities) && facilities.length > 0 && (
+          <>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">
+                +
+              </span>
+              Hospital (OSM)
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-700 text-[10px] font-bold text-white">
+                P
+              </span>
+              Police (OSM)
+            </span>
+          </>
+        )}
       </div>
     </div>
   );

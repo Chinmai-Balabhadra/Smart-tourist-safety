@@ -273,4 +273,60 @@ export async function updateAdminIncidentPriority(incidentId, payload) {
   });
 }
 
+export async function fetchCurrentWeather({ latitude, longitude, refresh = false } = {}) {
+  const params = new URLSearchParams({
+    latitude: String(latitude),
+    longitude: String(longitude),
+  });
+  if (refresh) {
+    params.set("refresh", "true");
+  }
+  return requestJson(`/weather/current?${params.toString()}`);
+}
+
+export async function fetchNearbyFacilities({
+  latitude,
+  longitude,
+  radius_m = 5000,
+  category = "all",
+  limit = 10,
+  refresh = false,
+} = {}) {
+  const params = new URLSearchParams({
+    latitude: String(latitude),
+    longitude: String(longitude),
+    radius_m: String(radius_m),
+    category,
+    limit: String(limit),
+  });
+  if (refresh) {
+    params.set("refresh", "true");
+  }
+  return requestJson(`/facilities/nearby?${params.toString()}`);
+}
+
+export async function assessRisk(payload) {
+  await ensureCsrfToken();
+  return requestJson("/risk/assess", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function fetchRiskHistory({ page = 1, pageSize = 10 } = {}) {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  return requestJson(`/risk/history?${params.toString()}`);
+}
+
+export async function fetchLatestRisk() {
+  return requestJson("/risk/latest");
+}
+
+export async function fetchAdminRiskSummary() {
+  return requestJson("/admin/risk/summary");
+}
+
 export { API_BASE_URL };

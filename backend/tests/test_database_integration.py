@@ -142,7 +142,29 @@ def test_live_alembic_schema_and_users_table_consistency():
     assert "geofence_events" in tables
     assert "incidents" in tables
     assert "incident_history" in tables
+    assert "risk_assessments" in tables
     assert "alembic_version" in tables
+
+    risk_columns = {
+        col["name"] for col in inspector.get_columns("risk_assessments", schema="public")
+    }
+    assert risk_columns == {
+        "id",
+        "user_id",
+        "location_session_id",
+        "location_source",
+        "destination_label",
+        "overall_risk_level",
+        "weather_risk_level",
+        "geofence_risk_level",
+        "triggered_rules_json",
+        "explanation",
+        "data_availability_json",
+        "weather_observed_at",
+        "is_demo",
+        "rule_set_version",
+        "assessed_at",
+    }
 
     columns = {col["name"] for col in inspector.get_columns("users", schema="public")}
     assert columns == {

@@ -81,6 +81,11 @@ export default function Navbar() {
               >
                 {user.role === "admin" ? "Incidents" : "My Incidents"}
               </NavLink>
+              {user.role !== "admin" && (
+                <NavLink to="/tourist/safety" className={navLinkClass}>
+                  Safety &amp; Weather
+                </NavLink>
+              )}
               <NavLink to="/profile" className={navLinkClass}>
                 Profile
               </NavLink>
@@ -157,6 +162,15 @@ export default function Navbar() {
               >
                 {user.role === "admin" ? "Incidents" : "My Incidents"}
               </NavLink>
+              {user.role !== "admin" && (
+                <NavLink
+                  to="/tourist/safety"
+                  onClick={() => setMenuOpen(false)}
+                  className="block rounded-md px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+                >
+                  Safety &amp; Weather
+                </NavLink>
+              )}
               <NavLink
                 to="/profile"
                 onClick={() => setMenuOpen(false)}

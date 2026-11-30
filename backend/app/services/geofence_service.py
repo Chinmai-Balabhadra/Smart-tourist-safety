@@ -207,6 +207,40 @@ def get_current_active_geofences_for_session(
     ]
 
 
+def query_active_geofences_containing_point(
+    db: Session,
+    latitude: float,
+    longitude: float,
+) -> List[Geofence]:
+    """Read-only PostGIS lookup returning active geofences containing (lat, lon)."""
+    point_wkt = to_postgis_point_wkt(latitude, longitude)
+    point_geog = func.ST_GeographyFromText(point_wkt)
+    center_geog = text("center_geom::geography")
+    polygon_geog = text("polygon_geom::geography")
+
+    inside_expr = case(
+        (
+            Geofence.geofence_type == "circle",
+            func.ST_DWithin(
+                center_geog,
+                point_geog,
+                Geofence.radius_m + CIRCULAR_BOUNDARY_TOLERANCE_M,
+            ),
+        ),
+        else_=func.ST_Covers(polygon_geog, point_geog),
+    )
+    rows = (
+        db.execute(
+            select(Geofence)
+            .where(Geofence.is_active.is_(True), inside_expr)
+            .order_by(Geofence.id.asc())
+        )
+        .scalars()
+        .all()
+    )
+    return list(rows)
+
+
 def stop_user_active_sessions(db: Session, user_id: int) -> int:
     """Stop all active location sessions for a user and clear stored coordinates."""
     now = datetime.now(timezone.utc)

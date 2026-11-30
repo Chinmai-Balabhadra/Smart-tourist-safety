@@ -66,6 +66,33 @@ class Settings(BaseSettings):
         alias="NOMINATIM_MIN_INTERVAL_SECONDS",
     )
 
+    openweather_api_key: str = Field(default="", alias="OPENWEATHER_API_KEY")
+    openweather_base_url: str = Field(
+        default="https://api.openweathermap.org/data/2.5/weather",
+        alias="OPENWEATHER_BASE_URL",
+    )
+    openweather_timeout_seconds: float = Field(default=10.0, alias="OPENWEATHER_TIMEOUT_SECONDS")
+    weather_cache_ttl_seconds: int = Field(default=600, alias="WEATHER_CACHE_TTL_SECONDS")
+
+    overpass_api_url: str = Field(
+        default="https://overpass-api.de/api/interpreter",
+        alias="OVERPASS_API_URL",
+    )
+    overpass_timeout_seconds: float = Field(default=25.0, alias="OVERPASS_TIMEOUT_SECONDS")
+    overpass_user_agent: str = Field(
+        default="SmartTouristSafetyAcademicPOC/0.6.0 (CSE473-BTech-Project)",
+        alias="OVERPASS_USER_AGENT",
+    )
+    facilities_cache_ttl_seconds: int = Field(default=1800, alias="FACILITIES_CACHE_TTL_SECONDS")
+    facilities_default_radius_meters: int = Field(
+        default=5000,
+        alias="FACILITIES_DEFAULT_RADIUS_METERS",
+    )
+    facilities_max_radius_meters: int = Field(
+        default=10000,
+        alias="FACILITIES_MAX_RADIUS_METERS",
+    )
+
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
@@ -111,6 +138,19 @@ class Settings(BaseSettings):
         if lowered not in {"lax", "strict", "none"}:
             raise ValueError("AUTH_COOKIE_SAMESITE must be lax, strict, or none")
         return lowered
+
+    @property
+    def is_openweather_configured(self) -> bool:
+        stripped = self.openweather_api_key.strip()
+        upper = stripped.upper()
+        return bool(
+            stripped
+            and "DEFERRED" not in upper
+            and "REPLACE" not in upper
+            and "CHANGE_ME" not in upper
+            and "YOUR_" not in upper
+            and "PLACEHOLDER" not in upper
+        )
 
     @property
     def cors_origins_list(self) -> List[str]:

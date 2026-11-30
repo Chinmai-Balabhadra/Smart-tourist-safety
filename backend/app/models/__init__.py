@@ -3,6 +3,7 @@ from app.models.geofence import Geofence
 from app.models.geofence_event import GeofenceEvent
 from app.models.incident import Incident, IncidentHistory
 from app.models.location_session import LocationSession, LocationSessionMembership
+from app.models.risk_assessment import RiskAssessment
 from app.models.user import User
 
 __all__ = [
@@ -14,4 +15,5 @@ __all__ = [
     "GeofenceEvent",
     "Incident",
     "IncidentHistory",
+    "RiskAssessment",
 ]

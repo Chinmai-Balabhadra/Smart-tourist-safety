@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 5 — SOS and Incident Response System (Backend, Frontend, Alembic 0004 & Automated/Live E2E Verification Complete; Essential Browser Smoke Check Pending User Confirmation)
+**Current Progress:** Module 6 — Weather, Emergency Facilities and Rule-Based Risk Assessment (Backend, Frontend, Alembic `0005_add_risk_assessments` & Unit/Integration/Live Weather Probes Complete; Browser Visual Check Pending User Confirmation)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -72,6 +72,7 @@ cd backend
 - Auth & User Endpoints (`/api/v1`): `GET /auth/csrf`, `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `GET /users/me`, `PATCH /users/me`, `GET /admin/users`
 - Location & Geofencing Endpoints (`/api/v1`): `POST /location/sessions`, `GET /location/sessions/current`, `POST /location/sessions/{session_id}/position`, `POST /location/sessions/{session_id}/stop`, `POST /location/reverse-geocode`, `GET /geofences`, `GET /geofences/events`, `GET/POST /admin/geofences`, `GET/PATCH /admin/geofences/{geofence_id}`
 - SOS & Incident Endpoints (`/api/v1`): `POST /incidents/sos`, `POST /incidents`, `GET /incidents`, `GET /incidents/{incident_id}`, `GET /incidents/{incident_id}/history`, `GET /admin/incidents/summary`, `GET /admin/incidents`, `GET /admin/incidents/{incident_id}`, `PATCH /admin/incidents/{incident_id}/status`, `PATCH /admin/incidents/{incident_id}/priority`, `GET /admin/incidents/{incident_id}/history`
+- Weather, Facilities & Risk Endpoints (`/api/v1`): `GET /weather/current`, `GET /facilities/nearby`, `POST /risk/assess`, `GET /risk/history`, `GET /risk/latest`, `GET /admin/risk/summary`
 
 ### Seeding Demonstration Geofences (Module 4)
 
@@ -105,7 +106,7 @@ npm.cmd run dev
 ```
 
 - Frontend URL: `http://127.0.0.1:5173` (standardized to `127.0.0.1` to match `VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1` and `CORS_ORIGINS` so `SameSite=Lax` and `HttpOnly` cookies work consistently across ports)
-- Routes: `/`, `/register`, `/login`, `/tourist/dashboard`, `/tourist/map`, `/tourist/incidents`, `/tourist/incidents/:incidentId`, `/admin/dashboard`, `/admin/geofences`, `/admin/incidents`, `/profile`, `/unauthorized`, `/system-status`
+- Routes: `/`, `/register`, `/login`, `/tourist/dashboard`, `/tourist/map`, `/tourist/incidents`, `/tourist/incidents/:incidentId`, `/tourist/safety`, `/admin/dashboard`, `/admin/geofences`, `/admin/incidents`, `/profile`, `/unauthorized`, `/system-status`
 - Frontend unit tests: `npm.cmd test`
 - Production build check: `npm.cmd run build`
 
@@ -137,6 +138,18 @@ npm.cmd run dev
 - **Administrator Incident Response (`/admin/incidents`):**
   1. Inspect database-backed summary counters (`Total`, `Reported`, `Acknowledged`, `In Progress`, `Resolved`, `Critical`), search by `STS-...` reference or title, and filter by category/priority/status.
   2. Adjust priorities cleanly, post tourist-visible notes, and advance statuses along `Reported -> Acknowledged -> In Progress -> Resolved`.
+
+---
+
+## Module 6 Weather, Emergency Facilities & Rule-Based Risk Workflow
+
+- **Backend Configuration (`backend/.env`):** Set `OPENWEATHER_API_KEY` (kept strictly server-side; never exposed in frontend code or logs) along with optional `WEATHER_CACHE_TTL_SECONDS` (default `600`), `OVERPASS_API_URL`, and `FACILITIES_CACHE_TTL_SECONDS` (default `1800`).
+- **Database Schema (`0005_add_risk_assessments`):** Adds `risk_assessments` storing explicitly triggered deterministic risk assessments (`Low`, `Moderate`, `High`, `Unknown`), triggered rule breakdowns, and simulation/live provenance without storing continuous location trails.
+- **Tourist Safety & Weather Portal (`/tourist/safety`):**
+  1. Reuse active Module 4 session coordinates, explicitly capture live GPS (`Capture Live GPS`), select a `SIMULATION` Indian destination preset, or enter coordinates manually.
+  2. View current OpenWeatherMap conditions with freshness/staleness indicators and discover mapped hospitals/police stations via Overpass API with interactive Leaflet markers and approximate straight-line distances (`2 km` / `5 km` / `10 km`).
+  3. Trigger `POST /api/v1/risk/assess` to evaluate deterministic weather + PostGIS geofence rules cleanly and persist results to personal history.
+- **Admin Safety Overview (`/admin/dashboard`):** Displays aggregated risk counts, recent snapshots (`DEMO` badged), and sanitized readiness indicators for OpenWeatherMap, Overpass API, and Nominatim.
 
 ---
 

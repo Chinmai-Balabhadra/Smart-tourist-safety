@@ -6,12 +6,6 @@ import { fetchCurrentLocationSession, fetchMyIncidents } from "../services/api";
 
 const UPCOMING_TOURIST_MODULES = [
   {
-    name: "Weather and Risk Assessment",
-    module: "Module 6 — Not Yet Implemented",
-    detail:
-      "OpenWeatherMap conditions, nearby hospitals/police, and explainable rule-based risk indicators.",
-  },
-  {
     name: "AI Safety Assistant",
     module: "Module 7 — Not Yet Implemented",
     detail:
@@ -99,6 +93,12 @@ export default function TouristDashboardPage() {
               My Incidents
             </Link>
             <Link
+              to="/tourist/safety"
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white transition hover:bg-slate-800"
+            >
+              Safety &amp; Weather
+            </Link>
+            <Link
               to="/profile"
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
             >
@@ -144,9 +144,9 @@ export default function TouristDashboardPage() {
 
       <section className="mt-6">
         <h2 className="text-lg font-semibold text-slate-900">
-          Active Safety Modules (Modules 4 &amp; 5)
+          Active Safety Modules (Modules 4–6)
         </h2>
-        <div className="mt-3 grid gap-4 sm:grid-cols-3">
+        <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <article className="rounded-xl border border-teal-200 bg-white p-5 shadow-sm">
             <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
               Module 4 &mdash; Active
@@ -201,6 +201,25 @@ export default function TouristDashboardPage() {
               className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
             >
               Open Incidents &amp; SOS Portal &rarr;
+            </Link>
+          </article>
+
+          <article className="rounded-xl border border-sky-200 bg-white p-5 shadow-sm">
+            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+              Module 6 &mdash; Active
+            </span>
+            <h3 className="mt-2.5 text-base font-semibold text-slate-900">
+              Weather, Nearby Help &amp; Risk Assessment
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Live OpenWeatherMap telemetry, OpenStreetMap Overpass hospitals/police discovery,
+              and transparent rule-based safety risk explanations.
+            </p>
+            <Link
+              to="/tourist/safety"
+              className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Open Safety &amp; Weather &rarr;
             </Link>
           </article>
         </div>
