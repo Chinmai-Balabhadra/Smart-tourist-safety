@@ -51,6 +51,21 @@ class Settings(BaseSettings):
     auth_cookie_secure: bool = Field(default=False, alias="AUTH_COOKIE_SECURE")
     auth_cookie_samesite: str = Field(default="lax", alias="AUTH_COOKIE_SAMESITE")
 
+    nominatim_enabled: bool = Field(default=True, alias="NOMINATIM_ENABLED")
+    nominatim_base_url: str = Field(
+        default="https://nominatim.openstreetmap.org",
+        alias="NOMINATIM_BASE_URL",
+    )
+    nominatim_user_agent: str = Field(
+        default="SmartTouristSafetyAcademicPOC/0.4.0 (CSE473-BTech-Project)",
+        alias="NOMINATIM_USER_AGENT",
+    )
+    nominatim_timeout_seconds: float = Field(default=5.0, alias="NOMINATIM_TIMEOUT_SECONDS")
+    nominatim_min_interval_seconds: float = Field(
+        default=1.1,
+        alias="NOMINATIM_MIN_INTERVAL_SECONDS",
+    )
+
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",

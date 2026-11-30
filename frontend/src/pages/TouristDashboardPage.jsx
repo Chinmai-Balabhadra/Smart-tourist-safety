@@ -3,18 +3,6 @@ import { useAuth } from "../context/AuthContext";
 
 const UPCOMING_TOURIST_MODULES = [
   {
-    name: "Live Location and Maps",
-    module: "Module 4 — Not Yet Implemented",
-    detail:
-      "Consent-based GPS positioning, Leaflet/OpenStreetMap visualization, and Demonstration Mode.",
-  },
-  {
-    name: "Geofence Alerts",
-    module: "Module 4 — Not Yet Implemented",
-    detail:
-      "Entry and exit notifications when crossing PostGIS circular or polygon zones.",
-  },
-  {
     name: "SOS and Incident Reporting",
     module: "Module 5 — Not Yet Implemented",
     detail:
@@ -62,6 +50,12 @@ export default function TouristDashboardPage() {
 
           <div className="flex flex-wrap gap-2.5">
             <Link
+              to="/tourist/map"
+              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
+            >
+              Open Map &amp; Geofencing
+            </Link>
+            <Link
               to="/profile"
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
             >
@@ -77,6 +71,51 @@ export default function TouristDashboardPage() {
           </div>
         </div>
       </header>
+
+      <section className="mt-6">
+        <h2 className="text-lg font-semibold text-slate-900">
+          Active Module 4 Features
+        </h2>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <article className="rounded-xl border border-teal-200 bg-white p-5 shadow-sm">
+            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+              Module 4 &mdash; Active
+            </span>
+            <h3 className="mt-2.5 text-base font-semibold text-slate-900">
+              Live GPS &amp; Demonstration Map
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Consent-based browser GPS monitoring, OpenStreetMap + Leaflet visualization,
+              optional Nominatim place lookup, and Simulation Mode across Indian destinations.
+            </p>
+            <Link
+              to="/tourist/map"
+              className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Launch Interactive Map &rarr;
+            </Link>
+          </article>
+
+          <article className="rounded-xl border border-teal-200 bg-white p-5 shadow-sm">
+            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+              Module 4 &mdash; Active
+            </span>
+            <h3 className="mt-2.5 text-base font-semibold text-slate-900">
+              PostGIS Circular &amp; Polygon Geofence Alerts
+            </h3>
+            <p className="mt-1.5 text-sm text-slate-600">
+              Real-time entry and exit detection backed by PostgreSQL/PostGIS spatial queries,
+              boundary hysteresis, and personal transition event history.
+            </p>
+            <Link
+              to="/tourist/map"
+              className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Inspect Active Zones &amp; Events &rarr;
+            </Link>
+          </article>
+        </div>
+      </section>
 
       <section className="mt-6">
         <h2 className="text-lg font-semibold text-slate-900">

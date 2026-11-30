@@ -136,6 +136,10 @@ def test_live_alembic_schema_and_users_table_consistency():
     tables = set(inspector.get_table_names(schema="public"))
     assert "users" in tables
     assert "authentication_sessions" in tables
+    assert "geofences" in tables
+    assert "location_sessions" in tables
+    assert "location_session_memberships" in tables
+    assert "geofence_events" in tables
     assert "alembic_version" in tables
 
     columns = {col["name"] for col in inspector.get_columns("users", schema="public")}

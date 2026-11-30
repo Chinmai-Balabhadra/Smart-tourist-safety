@@ -5,6 +5,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
+import AdminGeofencesPage from "./pages/AdminGeofencesPage";
 import LandingPage from "./pages/LandingPage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
@@ -12,6 +13,7 @@ import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import SystemStatusPage from "./pages/SystemStatusPage";
 import TouristDashboardPage from "./pages/TouristDashboardPage";
+import TouristMapPage from "./pages/TouristMapPage";
 import UnauthorizedPage from "./pages/UnauthorizedPage";
 
 export default function App() {
@@ -33,10 +35,26 @@ export default function App() {
               }
             />
             <Route
+              path="/tourist/map"
+              element={
+                <RoleProtectedRoute allowedRoles={["tourist"]}>
+                  <TouristMapPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
               path="/admin/dashboard"
               element={
                 <RoleProtectedRoute allowedRoles={["admin"]}>
                   <AdminDashboardPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/geofences"
+              element={
+                <RoleProtectedRoute allowedRoles={["admin"]}>
+                  <AdminGeofencesPage />
                 </RoleProtectedRoute>
               }
             />

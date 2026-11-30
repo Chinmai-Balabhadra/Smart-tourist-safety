@@ -7,11 +7,6 @@ import { extractErrorMessage, fetchAdminUsers } from "../services/api";
 
 const UPCOMING_ADMIN_MODULES = [
   {
-    name: "Geofence Management",
-    module: "Module 4 — Upcoming",
-    detail: "Create, activate, and manage circular and polygon demonstration geofences.",
-  },
-  {
     name: "Incident Management",
     module: "Module 5 — Upcoming",
     detail: "Review internal SOS incidents and manually update lifecycle statuses.",
@@ -73,6 +68,12 @@ export default function AdminDashboardPage() {
           </div>
 
           <div className="flex flex-wrap gap-2.5">
+            <Link
+              to="/admin/geofences"
+              className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-teal-800"
+            >
+              Manage Geofences
+            </Link>
             <Link
               to="/profile"
               className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
@@ -207,9 +208,26 @@ export default function AdminDashboardPage() {
 
       <section className="mt-6">
         <h2 className="text-lg font-semibold text-slate-900">
-          Upcoming Administration Modules
+          Active &amp; Upcoming Administration Modules
         </h2>
         <div className="mt-3 grid gap-4 sm:grid-cols-3">
+          <article className="rounded-xl border border-teal-200 bg-white p-5 shadow-sm">
+            <span className="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800 ring-1 ring-inset ring-emerald-600/20">
+              Module 4 &mdash; Active
+            </span>
+            <h3 className="mt-2 text-base font-semibold text-slate-900">
+              Geofence Management
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">
+              Create, preview, edit, and activate/deactivate circular and polygon demonstration geofences.
+            </p>
+            <Link
+              to="/admin/geofences"
+              className="mt-3 inline-flex text-xs font-semibold text-teal-700 hover:underline"
+            >
+              Open Geofence Manager &rarr;
+            </Link>
+          </article>
           {UPCOMING_ADMIN_MODULES.map((item) => (
             <article
               key={item.name}

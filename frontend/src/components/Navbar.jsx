@@ -69,6 +69,12 @@ export default function Navbar() {
               <NavLink to={dashboardPath} className={navLinkClass}>
                 {user.role === "admin" ? "Admin Dashboard" : "Tourist Dashboard"}
               </NavLink>
+              <NavLink
+                to={user.role === "admin" ? "/admin/geofences" : "/tourist/map"}
+                className={navLinkClass}
+              >
+                {user.role === "admin" ? "Geofences" : "Location & Map"}
+              </NavLink>
               <NavLink to="/profile" className={navLinkClass}>
                 Profile
               </NavLink>
@@ -130,6 +136,13 @@ export default function Navbar() {
                 className="block rounded-md px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
               >
                 {user.role === "admin" ? "Admin Dashboard" : "Tourist Dashboard"}
+              </NavLink>
+              <NavLink
+                to={user.role === "admin" ? "/admin/geofences" : "/tourist/map"}
+                onClick={() => setMenuOpen(false)}
+                className="block rounded-md px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
+              >
+                {user.role === "admin" ? "Geofences" : "Location & Map"}
               </NavLink>
               <NavLink
                 to="/profile"

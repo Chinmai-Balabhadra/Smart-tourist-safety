@@ -135,4 +135,68 @@ export async function fetchAdminUsers(page = 1, pageSize = 10) {
   return requestJson(`/admin/users?page=${page}&page_size=${pageSize}`);
 }
 
+export async function startLocationSession(payload) {
+  await ensureCsrfToken();
+  return requestJson("/location/sessions", { method: "POST", body: payload });
+}
+
+export async function fetchCurrentLocationSession() {
+  return requestJson("/location/sessions/current");
+}
+
+export async function submitSessionPosition(sessionId, payload) {
+  await ensureCsrfToken();
+  return requestJson(`/location/sessions/${encodeURIComponent(sessionId)}/position`, {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function stopLocationSession(sessionId) {
+  await ensureCsrfToken();
+  return requestJson(`/location/sessions/${encodeURIComponent(sessionId)}/stop`, {
+    method: "POST",
+  });
+}
+
+export async function reverseGeocodeCoordinates(payload) {
+  await ensureCsrfToken();
+  return requestJson("/location/reverse-geocode", {
+    method: "POST",
+    body: payload,
+  });
+}
+
+export async function fetchActiveGeofences() {
+  return requestJson("/geofences");
+}
+
+export async function fetchMyGeofenceEvents(page = 1, pageSize = 15) {
+  return requestJson(`/geofences/events?page=${page}&page_size=${pageSize}`);
+}
+
+export async function fetchAdminGeofences({ activeOnly = null, geofenceType = "" } = {}) {
+  const params = new URLSearchParams();
+  if (activeOnly === true) params.set("active_only", "true");
+  if (activeOnly === false) params.set("active_only", "false");
+  if (geofenceType === "circle" || geofenceType === "polygon") {
+    params.set("geofence_type", geofenceType);
+  }
+  const qs = params.toString();
+  return requestJson(`/admin/geofences${qs ? `?${qs}` : ""}`);
+}
+
+export async function createAdminGeofence(payload) {
+  await ensureCsrfToken();
+  return requestJson("/admin/geofences", { method: "POST", body: payload });
+}
+
+export async function updateAdminGeofence(geofenceId, payload) {
+  await ensureCsrfToken();
+  return requestJson(`/admin/geofences/${encodeURIComponent(geofenceId)}`, {
+    method: "PATCH",
+    body: payload,
+  });
+}
+
 export { API_BASE_URL };

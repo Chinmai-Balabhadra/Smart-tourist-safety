@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 3 — Authentication and User Management (Completed — Manual Edge Verification & Post-Fix Final Verification Recorded)
+**Current Progress:** Module 4 — GPS, Interactive Maps and Geofencing (Backend, Frontend, PostGIS, Seeding & Automated Verification Complete; Interactive Browser Re-Verification Pending User Check)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -10,10 +10,10 @@
 
 ## Technology Stack
 
-- **Frontend:** React, Vite, Tailwind CSS, React Router (`react-router-dom`) (Leaflet.js + OpenStreetMap in Module 4)
-- **Backend:** Python 3.12, FastAPI, Uvicorn, Pydantic, SQLAlchemy 2.x, Alembic, Psycopg 3, GeoAlchemy2, `pwdlib` (Argon2id), `PyJWT`, `email-validator`
-- **Database:** PostgreSQL 17.12 + PostGIS 3.6.2
-- **Future AI / Agentic Stack (Modules 6–8):** OpenWeatherMap, Nominatim, Overpass API, Google Gemini (`google-genai`), LangChain, Sentence Transformers (`all-MiniLM-L6-v2`), FAISS, LangGraph & ReAct (read-only tools)
+- **Frontend:** React, Vite, Tailwind CSS, React Router (`react-router-dom`), Leaflet (`leaflet`), React Leaflet (`react-leaflet`), OpenStreetMap tiles
+- **Backend:** Python 3.12, FastAPI, Uvicorn, Pydantic, SQLAlchemy 2.x, Alembic, Psycopg 3, GeoAlchemy2, `httpx`, `pwdlib` (Argon2id), `PyJWT`, `email-validator`
+- **Database:** PostgreSQL 17.12 + PostGIS 3.6.2 (`GIST` spatial indexes, `ST_DWithin`, `ST_Covers`, `ST_IsValid`)
+- **External Free APIs:** Browser HTML5 Geolocation API, OpenStreetMap Nominatim (reverse geocoding; Modules 6–8 add OpenWeatherMap, Overpass API, Google Gemini, FAISS, LangGraph/ReAct)
 - **Testing & VCS:** Pytest, Git, GitHub
 
 ---
@@ -70,6 +70,16 @@ cd backend
 - Application Health: `http://127.0.0.1:8000/api/v1/health`
 - Database Readiness: `http://127.0.0.1:8000/api/v1/health/db`
 - Auth & User Endpoints (`/api/v1`): `GET /auth/csrf`, `POST /auth/register`, `POST /auth/login`, `GET /auth/me`, `POST /auth/logout`, `GET /users/me`, `PATCH /users/me`, `GET /admin/users`
+- Location & Geofencing Endpoints (`/api/v1`): `POST /location/sessions`, `GET /location/sessions/current`, `POST /location/sessions/{session_id}/position`, `POST /location/sessions/{session_id}/stop`, `POST /location/reverse-geocode`, `GET /geofences`, `GET /geofences/events`, `GET/POST /admin/geofences`, `GET/PATCH /admin/geofences/{geofence_id}`
+
+### Seeding Demonstration Geofences (Module 4)
+
+Run the idempotent seed script after `alembic upgrade head` to populate 6 synthetic circular and polygon demonstration geofences across **Manali**, **New Delhi**, and **Phagwara**:
+
+```powershell
+cd backend
+.\.venv\Scripts\python.exe scripts\seed_demo_geofences.py
+```
 
 ### Provisioning a Local Administrator
 
@@ -94,9 +104,33 @@ npm.cmd run dev
 ```
 
 - Frontend URL: `http://127.0.0.1:5173` (standardized to `127.0.0.1` to match `VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1` and `CORS_ORIGINS` so `SameSite=Lax` and `HttpOnly` cookies work consistently across ports)
-- Routes: `/`, `/register`, `/login`, `/tourist/dashboard`, `/admin/dashboard`, `/profile`, `/unauthorized`, `/system-status`
+- Routes: `/`, `/register`, `/login`, `/tourist/dashboard`, `/tourist/map`, `/admin/dashboard`, `/admin/geofences`, `/profile`, `/unauthorized`, `/system-status`
 - Frontend unit tests: `npm.cmd test`
 - Production build check: `npm.cmd run build`
+
+---
+
+## Module 4 Interactive Workflows
+
+### Tourist Location & Demonstration Workflow (`/tourist/map`)
+
+1. Sign in as a Tourist at `http://127.0.0.1:5173/login` and open **Location & Map** (`/tourist/map`).
+2. **Live GPS Mode:** Review the foreground privacy consent notice, check consent, and click **Check Location Once** or **Enable Location & Start Monitoring**. Only your latest position fix is held in `location_sessions` while active; clicking **Stop Monitoring** or logging out stops `watchPosition` and clears stored coordinates.
+3. **Simulation Mode (`SIMULATION MODE — DEMONSTRATION DATA`):** Switch to Simulation Mode, pick **Manali**, **New Delhi**, or **Phagwara**, test **Move Outside Zones** -> **Move Inside Circular Geofence** -> **Move Inside Polygon Geofence** (or click anywhere on the map), and inspect live entry/exit alerts and personal transition history.
+4. **Optional Place Lookup:** Opt in to send coordinates (never user identifiers or cookies) to OpenStreetMap Nominatim for approximate locality/city/state/country resolution.
+
+### Administrator Geofence Workflow (`/admin/geofences`)
+
+1. Sign in as an Administrator and open **Geofences** (`/admin/geofences`).
+2. Filter existing zones by type or active status, click map coordinates to place a circular center + radius or click 3+ polygon vertices (with Undo/Clear and live boundary preview), edit permitted details, or activate/deactivate zones non-destructively.
+
+---
+
+## Browser Geolocation & External Service Notes
+
+- Browser Geolocation API works foreground-only in secure contexts (`HTTPS` or local loopback `http://127.0.0.1:5173`). Physical mobile phone browser GPS testing requires a secure HTTPS origin because a mobile device cannot reach the laptop server over its own `127.0.0.1`.
+- OpenStreetMap tiles and public Nominatim reverse geocoding are free external services subject to fair-use rate limits (`>= 1.1 s` backend throttling and caching applied); local PostGIS geofencing continues functioning if external lookups fail or time out.
+- Live GPS mode uses a `150 m` accuracy threshold and `2`-reading exit hysteresis to reduce boundary jitter alerts; simulation mode transitions deterministically on a single fix.
 
 ---
 

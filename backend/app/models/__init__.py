@@ -1,4 +1,14 @@
 from app.models.auth_session import AuthenticationSession
+from app.models.geofence import Geofence
+from app.models.geofence_event import GeofenceEvent
+from app.models.location_session import LocationSession, LocationSessionMembership
 from app.models.user import User
 
-__all__ = ["User", "AuthenticationSession"]
+__all__ = [
+    "User",
+    "AuthenticationSession",
+    "Geofence",
+    "LocationSession",
+    "LocationSessionMembership",
+    "GeofenceEvent",
+]

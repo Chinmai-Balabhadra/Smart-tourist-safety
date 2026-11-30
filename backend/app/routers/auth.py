@@ -24,6 +24,7 @@ from app.core.security import (
 from app.db.session import get_db
 from app.models.auth_session import AuthenticationSession
 from app.models.user import User
+from app.services.geofence_service import stop_user_active_sessions
 from app.schemas.auth import (
     CsrfTokenResponse,
     LoginRequest,
@@ -247,7 +248,8 @@ def logout(
             )
             if auth_session is not None and auth_session.revoked_at is None:
                 auth_session.revoked_at = datetime.now(timezone.utc)
-                db.commit()
+            stop_user_active_sessions(db, user_id)
+            db.commit()
         except (jwt.PyJWTError, ValueError, KeyError, SQLAlchemyError):
             db.rollback()
 
