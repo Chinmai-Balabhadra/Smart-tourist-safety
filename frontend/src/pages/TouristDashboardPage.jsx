@@ -27,10 +27,14 @@ export default function TouristDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadDashboard = useCallback(async () => {
+  const loadDashboard = useCallback(async (retryOnNetworkError = true) => {
     setLoading(true);
     setError("");
-    const res = await fetchTouristDashboardSummary();
+    let res = await fetchTouristDashboardSummary();
+    if (!res.ok && res.status === 0 && retryOnNetworkError) {
+      await new Promise((r) => setTimeout(r, 1200));
+      res = await fetchTouristDashboardSummary();
+    }
     if (res.ok && res.data) {
       setSummary(res.data);
     } else {
@@ -61,15 +65,12 @@ export default function TouristDashboardPage() {
           }
         : null;
 
+  const hasSummary = Boolean(summary);
   const latestRisk = summary?.latest_risk || null;
-  const riskLabel = latestRisk?.overall_risk_level || "Unknown";
+  const riskLabel = !hasSummary ? "Unavailable" : latestRisk?.overall_risk_level || "Unknown";
   const riskStyle = getRiskLevelStyle(riskLabel);
-  const counts = summary?.counts || {
-    active_demo_geofences: 0,
-    active_incidents: 0,
-    unread_notifications: unreadCount,
-  };
-  const effectiveUnread = unreadCount ?? counts.unread_notifications ?? 0;
+  const counts = summary?.counts || null;
+  const effectiveUnread = hasSummary ? (unreadCount ?? counts?.unread_notifications ?? 0) : null;
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -112,7 +113,7 @@ export default function TouristDashboardPage() {
             />
             <button
               type="button"
-              onClick={loadDashboard}
+              onClick={() => loadDashboard(false)}
               className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Refresh
@@ -185,7 +186,7 @@ export default function TouristDashboardPage() {
         </div>
       </header>
 
-      {error && <ErrorState message={error} onRetry={loadDashboard} />}
+      {error && <ErrorState message={error} onRetry={() => loadDashboard(false)} />}
       {loading && !summary && <LoadingState label="Loading tourist safety overview..." />}
 
       {/* Safety Overview Cards */}
@@ -204,9 +205,11 @@ export default function TouristDashboardPage() {
             </span>
           </div>
           <p className="mt-2 text-xs text-slate-500">
-            {latestRisk
-              ? `Assessed ${formatTimestampReadable(latestRisk.assessed_at)}`
-              : "No assessment yet — missing data is not treated as safe."}
+            {!hasSummary
+              ? "Dashboard summary unavailable — missing data is not treated as safe."
+              : latestRisk
+                ? `Assessed ${formatTimestampReadable(latestRisk.assessed_at)}`
+                : "No assessment yet — missing data is not treated as safe."}
           </p>
         </article>
 
@@ -224,7 +227,9 @@ export default function TouristDashboardPage() {
               : "Unavailable"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            {latestRisk?.destination_label || "Run Safety & Weather for live forecast"}
+            {!hasSummary
+              ? "Dashboard summary unavailable"
+              : latestRisk?.destination_label || "Run Safety & Weather for live forecast"}
           </p>
         </article>
 
@@ -233,24 +238,32 @@ export default function TouristDashboardPage() {
             Demo Geofences
           </p>
           <p className="mt-2 text-2xl font-bold text-slate-900">
-            {counts.active_demo_geofences}
+            {hasSummary ? counts.active_demo_geofences : "Unavailable"}
           </p>
-          <p className="mt-1 text-xs text-slate-500">Active synthetic zones</p>
+          <p className="mt-1 text-xs text-slate-500">
+            {hasSummary ? "Active synthetic zones" : "Dashboard summary unavailable"}
+          </p>
         </article>
 
         <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Active Incidents
           </p>
-          <p className="mt-2 text-2xl font-bold text-slate-900">{counts.active_incidents}</p>
-          <p className="mt-1 text-xs text-slate-500">Open or in-progress reports</p>
+          <p className="mt-2 text-2xl font-bold text-slate-900">
+            {hasSummary ? counts.active_incidents : "Unavailable"}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {hasSummary ? "Open or in-progress reports" : "Dashboard summary unavailable"}
+          </p>
         </article>
 
         <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
             Unread Notifications
           </p>
-          <p className="mt-2 text-2xl font-bold text-teal-800">{effectiveUnread}</p>
+          <p className="mt-2 text-2xl font-bold text-teal-800">
+            {effectiveUnread !== null ? effectiveUnread : "Unavailable"}
+          </p>
           <p className="mt-1 text-xs text-slate-500">Real-time &amp; persisted alerts</p>
         </article>
       </section>

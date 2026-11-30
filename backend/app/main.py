@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 import logging
+import threading
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -36,10 +37,7 @@ settings = get_settings()
 configure_logging(settings.log_level)
 logger = logging.getLogger(__name__)
 
-@asynccontextmanager
-async def lifespan(_: FastAPI):
-    """Capture event loop for WebSocket delivery and preload RAG index/model when ready."""
-    notification_ws_manager.set_loop(asyncio.get_running_loop())
+def _preload_rag_background() -> None:
     try:
         vs_status = vector_store_service.status()
         if vs_status.get("ready"):
@@ -47,6 +45,13 @@ async def lifespan(_: FastAPI):
             embedding_service._ensure_loaded()
     except Exception as exc:
         logger.warning("RAG preload skipped at startup (%s)", type(exc).__name__)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Capture event loop for WebSocket delivery and warm RAG index/model in background."""
+    notification_ws_manager.set_loop(asyncio.get_running_loop())
+    threading.Thread(target=_preload_rag_background, name="rag-preload", daemon=True).start()
     yield
 
 
