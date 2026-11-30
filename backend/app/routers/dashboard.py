@@ -94,10 +94,15 @@ def get_tourist_dashboard_summary(
                 "overall_risk_level": latest_risk.overall_risk_level,
                 "weather_risk_level": latest_risk.weather_risk_level,
                 "geofence_risk_level": latest_risk.geofence_risk_level,
-                "weather_condition": latest_risk.weather_condition,
-                "temperature_c": latest_risk.temperature_c,
+                "weather_observed_at": (
+                    latest_risk.weather_observed_at.isoformat()
+                    if latest_risk.weather_observed_at
+                    else None
+                ),
+                "explanation": latest_risk.explanation,
                 "destination_label": latest_risk.destination_label,
                 "location_source": latest_risk.location_source,
+                "is_demo": latest_risk.is_demo,
                 "assessed_at": latest_risk.assessed_at.isoformat() if latest_risk.assessed_at else None,
             }
             if latest_risk is not None

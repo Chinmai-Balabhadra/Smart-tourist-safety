@@ -206,11 +206,30 @@ def test_geofence_sos_and_admin_status_notification_integration_and_dashboards()
                 for n in t_notifs2
             )
 
-            # 4. Verify tourist & admin dashboard summary endpoints (and RBAC)
+            # 4. Verify tourist & admin dashboard summary endpoints (and RBAC), including populated RiskAssessment
+            from app.models.risk_assessment import RiskAssessment
+
+            ra = RiskAssessment(
+                user_id=tourist.id,
+                location_source="simulation",
+                destination_label="Phagwara",
+                overall_risk_level="Moderate",
+                weather_risk_level="Low",
+                geofence_risk_level="Moderate",
+                triggered_rules_json="[]",
+                explanation="Inside demo geofence.",
+                data_availability_json='{"weather":"ok","geofence":"ok"}',
+                is_demo=True,
+                rule_set_version="1.0",
+            )
+            db.add(ra)
+            db.commit()
+
             tdash = t_client.get("/api/v1/dashboard/tourist")
             assert tdash.status_code == 200
             assert tdash.json()["counts"]["unread_notifications"] >= 2
-            assert tdash.json()["latest_risk"] is None  # missing risk not fabricated as Safe
+            assert tdash.json()["latest_risk"]["overall_risk_level"] == "Moderate"
+            assert tdash.json()["latest_risk"]["weather_risk_level"] == "Low"
 
             adash_forbidden = t_client.get("/api/v1/admin/dashboard/summary")
             assert adash_forbidden.status_code == 403
@@ -223,6 +242,9 @@ def test_geofence_sos_and_admin_status_notification_integration_and_dashboards()
         from app.models.geofence_event import GeofenceEvent
         from app.models.incident import Incident
         from app.models.location_session import LocationSession
+        from app.models.risk_assessment import RiskAssessment
+
+        db.query(RiskAssessment).filter(RiskAssessment.user_id == tourist.id).delete(synchronize_session=False)
 
         db.query(Notification).filter(Notification.recipient_user_id.in_([tourist.id, admin.id])).delete(
             synchronize_session=False

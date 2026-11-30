@@ -79,11 +79,19 @@ app.add_middleware(
 
 @app.exception_handler(Exception)
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    """Return safe JSON errors without exposing internal traces or credentials."""
+    """Return safe JSON errors with trusted CORS headers without exposing internal traces."""
     logger.error("Unhandled server error on %s (%s)", request.url.path, type(exc).__name__)
+    headers = {}
+    origin = (request.headers.get("origin") or "").rstrip("/")
+    allowed = {o.rstrip("/") for o in settings.cors_origins_list}
+    if origin and origin in allowed:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Vary"] = "Origin"
     return JSONResponse(
         status_code=500,
         content={"detail": "An internal server error occurred."},
+        headers=headers,
     )
 
 

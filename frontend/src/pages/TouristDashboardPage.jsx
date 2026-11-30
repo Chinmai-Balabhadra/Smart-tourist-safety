@@ -215,21 +215,19 @@ export default function TouristDashboardPage() {
 
         <article className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Weather Conditions
+            Weather Risk Status
           </p>
           <p className="mt-2 text-lg font-bold text-slate-900">
-            {latestRisk?.weather_condition
-              ? `${latestRisk.weather_condition}${
-                  typeof latestRisk.temperature_c === "number"
-                    ? ` (${latestRisk.temperature_c}°C)`
-                    : ""
-                }`
-              : "Unavailable"}
+            {!hasSummary
+              ? "Unavailable"
+              : latestRisk?.weather_risk_level && latestRisk.weather_risk_level !== "Unknown"
+                ? `${latestRisk.weather_risk_level} Risk`
+                : "Unavailable"}
           </p>
           <p className="mt-1 text-xs text-slate-500">
             {!hasSummary
               ? "Dashboard summary unavailable"
-              : latestRisk?.destination_label || "Run Safety & Weather for live forecast"}
+              : latestRisk?.destination_label || "Open Safety & Weather for live forecast"}
           </p>
         </article>
 
