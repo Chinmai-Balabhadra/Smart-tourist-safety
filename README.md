@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 7 — Gemini AI Assistant and Retrieval-Augmented Generation (**COMPLETED WITH WARNINGS**; Post-Implementation Fixes Applied, Alembic `0006_add_knowledge_documents`, FAISS Index `12` Docs / `2,611` Clean Chunks, 64 Backend Tests + 22 Frontend Tests + Production Build + Live Gemini RAG Probes Passing)
+**Current Progress:** Module 7 — Gemini AI Assistant and Retrieval-Augmented Generation (**COMPLETED WITH WARNINGS**; Commit `01e3e90`, Alembic `0006_add_knowledge_documents`, FAISS `12` Docs / `2,611` Chunks, 64 Backend Tests + 22 Frontend Tests + Production Build + Manual Edge Verification **PASSED**)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -176,7 +176,7 @@ npm.cmd run dev
   - 24-question set: Retrieval Hit@4 `18/18 (100.0%)`, MRR `0.917`, Insufficient-Context `2/2 (100.0%)`, Guardrail Pass `4/4 (100.0%)`.
   - Independent 7-question set: Retrieval Hit@4 `4/4 (100.0%)`, MRR `1.000`, Insufficient-Context `1/1 (100.0%)`, Guardrail/112 Pass `2/2 (100.0%)`.
   - Live Gemini (`gemini-3.5-flash-lite`): Citation identifier validity `3/3 (100.0%)` on answered queries.
-- **Known Limitations:** `112.gov.in` failed TLS verification (self-signed cert) and `tourism.gov.in` returned HTTP 403 (`mha.gov.in/emergency-response-support-system-erss` used for official ERSS-112 reference); NDMA `heatwaveguidelines.pdf` is image-only/scanned (`Cooling_Centre_Guidelines.pdf` and IMD `health.pdf` used instead); post-fix browser visual check of Markdown & citation cards is pending user confirmation.
+- **Known Limitations & Manual Verification:** `112.gov.in` failed TLS verification (self-signed cert) and `tourism.gov.in` returned HTTP 403 (`mha.gov.in/emergency-response-support-system-erss` used for official ERSS-112 reference); NDMA `heatwaveguidelines.pdf` is image-only/scanned (`Cooling_Centre_Guidelines.pdf` and IMD `health.pdf` used instead); the landslide source excerpt from the multi-hazard SDMA page contains some adjacent flood-related content. Manual Microsoft Edge verification **PASSED** for landslide Markdown formatting and `[S2]` citation matching, deterministic `112` with MHA ERSS `[S1]`, and Admin Dashboard counts (`12` docs, `2,611` chunks, `FAISS Ready`, `Gemini Configured`, full embedding model name).
 
 ---
 

@@ -1,13 +1,29 @@
 # Step 7.16 — Module 7 Final Verification & Gate Summary
 
-**Overall Status:** **COMPLETED WITH WARNINGS** (Post-implementation corrections implemented and verified automatically and via controlled live Gemini probes; final Microsoft Edge visual confirmation of Markdown rendering, multi-citation cards, and Admin embedding-model wrap pending user check).
+**Overall Status:** **COMPLETED WITH WARNINGS** (Approved for academic project purposes; post-correction Microsoft Edge verification **PASSED**)
 
-- **Alembic Head:** `0006_add_knowledge_documents (head)` (`alembic check` -> `No new upgrade operations detected.`).
+## 1. Verified Implementation Baseline
+- **Implementation Commit:** `01e3e90` on `main`
+- **Alembic Head:** `0006_add_knowledge_documents (head)` (`alembic check` -> `No new upgrade operations detected.`)
 - **Dependency Hygiene:** `pip check` -> `No broken requirements found.`
 - **Knowledge Base & FAISS:** `12` verified documents (`2,611` clean chunks; `382` corrupted/TOC/short chunks rejected), `IndexFlatIP`, `384` dims (`sentence-transformers/all-MiniLM-L6-v2`), synced to PostgreSQL `knowledge_documents`.
-- **Backend Tests:** `64 passed, 0 failed` in `14.20s`.
-- **Frontend Tests:** `22 passed, 0 failed` (`708.1741 ms`).
-- **Frontend Build:** `284 modules transformed`, built in `6.65s`.
-- **Database Preservation:** Existing `users`, `geofences`, `incidents`, and `risk_assessments` records preserved.
-- **Security:** `backend/.env`, `knowledge_base/vector_store/`, `knowledge_base/chunks/`, `knowledge_base/processed_documents/`, and `knowledge_base/raw_documents/*.pdf` ignored by `.gitignore`; zero secrets in `frontend/src/` or `docs/module_07/`.
-- **Deferred / Remaining Checks:** Visual Microsoft Edge confirmation of formatted Markdown bubbles, `[S2] [S3] [S4]` source cards, deterministic `112` response, and unwrapped Admin embedding model name (after restarting `uvicorn` and refreshing Vite).
+
+## 2. Automated Verification Results (Separate from Manual Checks)
+- **Backend (`pytest -v`):** **64 passed, 0 failed** in `14.20s`
+- **Frontend (`npm.cmd test`):** **22 passed, 0 failed** (`708.1741 ms`)
+- **Frontend Production Build (`npm.cmd run build`):** **284 modules transformed**, built in `6.65s`
+- **RAG Evaluations (`RAG_TOP_K=4`, `RAG_SIMILARITY_THRESHOLD=0.42`):**
+  - 24-question set: Retrieval Hit@4 `18/18 (100.0%)`, MRR `0.917`, Insufficient-Context `2/2 (100.0%)`, Guardrail Pass `4/4 (100.0%)`.
+  - Independent 7-question set: Retrieval Hit@4 `4/4 (100.0%)`, MRR `1.000`, Insufficient-Context `1/1 (100.0%)`, Guardrail/112 Pass `2/2 (100.0%)`.
+  - Live Gemini (`gemini-3.5-flash-lite`): Citation identifier validity `3/3 (100.0%)` on answered queries (distinct from full chatbot accuracy).
+
+## 3. Manual Microsoft Edge Verification Results — **PASSED**
+All post-correction manual browser checks passed:
+1. **Landslide safety:** Practical safety instructions generated; Markdown bullets and bold formatting rendered cleanly; Maharashtra SDMA authoritative source displayed; inline citation `[S2]` matched the source card.
+2. **Emergency helpline (`112`):** Concise deterministic `112` response displayed; Ministry of Home Affairs ERSS source displayed; inline citation `[S1]` matched the source card; no irrelevant administrative telephone numbers; clear academic emergency dispatch limitation.
+3. **Administrator dashboard:** Displayed `12` indexed documents, `2,611` indexed chunks, `FAISS Ready`, `Gemini Configured`, full embedding model name (`sentence-transformers/all-MiniLM-L6-v2`), and preserved existing registered users and risk assessment records.
+
+## 4. Known Limitations & Remaining Warnings
+- **External source access limitations:** `112.gov.in` failed TLS verification due to a self-signed certificate (official MHA ERSS-112 page used instead); `tourism.gov.in` returned HTTP `403 Forbidden`; NDMA `heatwaveguidelines.pdf` is scanned/image-only (`Cooling_Centre_Guidelines.pdf` and IMD `health.pdf` used instead).
+- **Minor retrieval presentation limitation:** The Maharashtra SDMA Do's & Don'ts page combines multiple disaster sections, so the landslide source excerpt contains some adjacent flood-related content.
+- **Database & Security:** Existing `users`, `geofences`, `incidents`, and `risk_assessments` records preserved; `backend/.env` and FAISS artifacts remain excluded by `.gitignore`.
