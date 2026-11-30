@@ -437,3 +437,193 @@ def test_deadline_budget_and_facility_dedup():
     assert len(parsed) == 2
     assert "Civil Hospital Phagwara" in names
     assert "Apex Trauma Centre" in names
+
+
+def test_missing_location_and_simulation_propagation():
+    from app.services.agent_tools import resolve_authorized_location
+
+    # Valid simulation location propagation without requiring GPS consent
+    loc_sim = AgentLocationContextInput(
+        latitude=31.224,
+        longitude=75.7708,
+        location_source="simulation",
+        location_consent_given=False,
+        destination_label="Phagwara — Inside Demo Circle",
+        is_demo=True,
+    )
+    ctx_sim = _make_ctx(client_location=loc_sim)
+    resolved = resolve_authorized_location(ctx_sim)
+    assert resolved["has_location"] is True
+    assert resolved["location_mode"] == "simulation"
+    assert resolved["_lat"] == 31.224
+
+    # Missing location: safety_agent + incident_support_agent return clear guidance without burning 3 LLM iterations
+    orch = MultiAgentOrchestrator()
+    ctx_none = _make_ctx(client_location=None)
+    fake_cfg = Settings(
+        DATABASE_PASSWORD="test",
+        JWT_SECRET_KEY="a_very_secure_test_secret_key_over_32_bytes_long",
+        GEMINI_API_KEY="AIzaSyDummyValidLookingKey1234567890",
+        AGENT_MAX_ITERATIONS_PER_AGENT=3,
+    )
+    with patch("app.services.multi_agent_service.get_settings", return_value=fake_cfg), patch(
+        "app.services.multi_agent_service.record_agent_execution"
+    ) as mock_log, patch("app.services.multi_agent_service.genai.Client") as mock_client_cls:
+        mock_client_cls.return_value.models.generate_content.side_effect = [
+            SimpleNamespace(
+                text=json.dumps({"selected_agents": ["safety_agent", "incident_support_agent"]}),
+                function_calls=[],
+            ),
+        ]
+        res = orch.run(
+            question="Check my current weather and risk, and find nearby hospitals.",
+            history=[],
+            ctx=ctx_none,
+        )
+    assert res["status"] == "partial"
+    assert res["partial_result"] is True
+    assert res["error_category"] == "missing_location"
+    assert res["llm_calls"] == 1  # Only supervisor ran; agents did not waste iterations
+    assert "simulation" in res["answer"].lower()
+    assert "not treated as safe" in res["answer"].lower()
+    assert mock_log.call_args.kwargs["error_category"] == "missing_location"
+
+
+def test_location_independent_rag_and_rag_timeout_abstention():
+    orch = MultiAgentOrchestrator()
+    fake_cfg = Settings(
+        DATABASE_PASSWORD="test",
+        JWT_SECRET_KEY="a_very_secure_test_secret_key_over_32_bytes_long",
+        GEMINI_API_KEY="AIzaSyDummyValidLookingKey1234567890",
+        AGENT_MAX_ITERATIONS_PER_AGENT=3,
+    )
+
+    # 1. Location-independent RAG request succeeds with status="ok" even when location_context is None
+    ctx_ok = _make_ctx(client_location=None)
+    with patch("app.services.multi_agent_service.get_settings", return_value=fake_cfg), patch(
+        "app.services.multi_agent_service.record_agent_execution"
+    ), patch("app.services.multi_agent_service.genai.Client") as mock_client_cls, patch(
+        "app.services.agent_tools.rag_service.retrieve"
+    ) as mock_rag:
+        from app.services.rag_service import RetrievalResult, RetrievedSource
+
+        mock_rag.return_value = RetrievalResult(
+            ready=True,
+            insufficient_context=False,
+            sources=[
+                RetrievedSource(
+                    source_id="S1",
+                    chunk_id="c1",
+                    doc_id="ndma-cold",
+                    title="Cold Wave Guidelines",
+                    publisher="NDMA",
+                    source_url="https://ndma.gov.in/cold",
+                    topic="cold_wave",
+                    page_number=26,
+                    similarity_score=0.78,
+                    excerpt="Wear multiple layers of loose warm woolen clothing.",
+                )
+            ],
+            context_block="[S1] ...",
+        )
+        mock_client_cls.return_value.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps({"selected_agents": ["knowledge_agent"]}), function_calls=[]),
+            SimpleNamespace(
+                text="",
+                function_calls=[SimpleNamespace(name="search_knowledge_base", args={"query": "cold weather precautions"})],
+                candidates=[SimpleNamespace(content=SimpleNamespace(role="model", parts=[]))],
+            ),
+            SimpleNamespace(text="Wear multiple layers of loose warm woolen clothing [S1].", function_calls=[]),
+        ]
+        res_ok = orch.run(question="Explain cold weather precautions.", history=[], ctx=ctx_ok)
+    assert res_ok["status"] == "ok"
+    assert res_ok["partial_result"] is False
+    assert res_ok["cited_source_ids"] == ["S1"]
+
+    # 2. RAG timeout prevents Gemini from emitting unsupported generic cold-weather advice
+    from concurrent.futures import TimeoutError as FuturesTimeoutError
+
+    ctx_to = _make_ctx(client_location=None)
+    with patch("app.services.multi_agent_service.get_settings", return_value=fake_cfg), patch(
+        "app.services.multi_agent_service.record_agent_execution"
+    ), patch("app.services.multi_agent_service.genai.Client") as mock_client_cls, patch(
+        "app.services.agent_tools.rag_service.retrieve",
+        side_effect=FuturesTimeoutError(),
+    ):
+        mock_client_cls.return_value.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps({"selected_agents": ["knowledge_agent"]}), function_calls=[]),
+            SimpleNamespace(
+                text="",
+                function_calls=[SimpleNamespace(name="search_knowledge_base", args={"query": "cold weather precautions"})],
+                candidates=[SimpleNamespace(content=SimpleNamespace(role="model", parts=[]))],
+            ),
+            SimpleNamespace(
+                text="Generic advice: drink warm soup and wear a sweater.",
+                function_calls=[],
+            ),
+        ]
+        res_to = orch.run(question="Explain cold weather precautions.", history=[], ctx=ctx_to)
+    assert res_to["status"] == "partial"
+    assert res_to["partial_result"] is True
+    assert res_to["error_category"] == "rag_timeout"
+    assert "Generic advice" not in res_to["answer"]
+    assert "Grounded safety guidance is currently unavailable" in res_to["answer"]
+
+
+def test_preserves_collected_weather_after_iteration_exhaustion():
+    orch = MultiAgentOrchestrator()
+    loc_ctx = AgentLocationContextInput(
+        latitude=31.224,
+        longitude=75.7708,
+        location_source="simulation",
+        location_consent_given=True,
+        destination_label="Phagwara",
+        is_demo=True,
+    )
+    ctx = _make_ctx(client_location=loc_ctx)
+    fake_cfg = Settings(
+        DATABASE_PASSWORD="test",
+        JWT_SECRET_KEY="a_very_secure_test_secret_key_over_32_bytes_long",
+        GEMINI_API_KEY="AIzaSyDummyValidLookingKey1234567890",
+        AGENT_MAX_ITERATIONS_PER_AGENT=2,
+    )
+    weather_fc = SimpleNamespace(
+        text="",
+        function_calls=[SimpleNamespace(name="get_weather", args={})],
+        candidates=[SimpleNamespace(content=SimpleNamespace(role="model", parts=[]))],
+    )
+    geofence_fc = SimpleNamespace(
+        text="",
+        function_calls=[SimpleNamespace(name="check_geofence", args={})],
+        candidates=[SimpleNamespace(content=SimpleNamespace(role="model", parts=[]))],
+    )
+    with patch("app.services.multi_agent_service.get_settings", return_value=fake_cfg), patch(
+        "app.services.multi_agent_service.record_agent_execution"
+    ), patch("app.services.multi_agent_service.genai.Client") as mock_client_cls, patch(
+        "app.services.agent_tools.weather_service.get_current_weather",
+        return_value=SimpleNamespace(
+            available=True,
+            provider_status="ok",
+            cached=False,
+            stale=False,
+            location_name="Phagwara",
+            weather_condition="Clouds",
+            weather_description="scattered clouds",
+            temperature_c=14.5,
+            feels_like_c=13.0,
+            humidity_pct=35,
+            wind_speed_ms=2.0,
+            observed_at=None,
+            detail=None,
+        ),
+    ):
+        mock_client_cls.return_value.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps({"selected_agents": ["safety_agent"]}), function_calls=[]),
+            weather_fc,
+            geofence_fc,
+        ]
+        res = orch.run(question="What is my weather and risk?", history=[], ctx=ctx)
+    assert res["status"] == "partial"
+    assert res["error_category"] == "max_iterations_reached"
+    assert "14.5°C" in res["answer"]
+    assert "Phagwara" in res["answer"]

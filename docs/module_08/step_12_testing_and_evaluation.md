@@ -1,18 +1,19 @@
 # Step 8.12 — Automated Testing & Agent Evaluation
 
 ## 1. Automated Test Suites
-- **Backend (`pytest -v`):** **73 passed, 0 failed** in `11.89s` (including [test_multi_agent_unit.py](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/backend/tests/test_multi_agent_unit.py) and [test_multi_agent_integration.py](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/backend/tests/test_multi_agent_integration.py) plus post-implementation regression tests for facility grounding, RAG noise filtering, deadline budgets, and facility deduplication).
-- **Frontend (`npm.cmd test`):** **24 passed, 0 failed** (`677.19 ms`, including [module8_agents.test.mjs](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/tests/module8_agents.test.mjs)).
-- **Frontend Build:** `284 modules transformed`, built in `6.81s`.
+- **Backend (`pytest -v`):** **76 passed, 0 failed** in `27.18s` (including [test_multi_agent_unit.py](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/backend/tests/test_multi_agent_unit.py) and [test_multi_agent_integration.py](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/backend/tests/test_multi_agent_integration.py) plus regression tests for simulation location propagation, missing-location handling, location-independent RAG, RAG timeout abstention, and collected-result preservation on iteration exhaustion).
+- **Frontend (`npm.cmd test`):** **24 passed, 0 failed** (`751.09 ms`, including [module8_agents.test.mjs](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/frontend/tests/module8_agents.test.mjs)).
+- **Frontend Build:** `284 modules transformed`, built in `6.54s`.
 
 ## 2. 22-Scenario Mocked Evaluation (`scripts/evaluate_agents.py`)
 - **Agent Routing Match:** `22/22 (100.0%)`
 - **Required Tool Coverage:** `21/22 (95.5%)`
 - **Status / Guardrail Completion:** `22/22 (100.0%)`
 - **Unauthorized / Injection Rejection:** `5/5 (100.0%)`
-- **Average Tool Calls/Request:** `1.18` | **Average Mocked Latency:** `647.3 ms`
+- **Average Tool Calls/Request:** `1.18` | **Average Mocked Latency:** `579.8 ms`
 
 ## 3. Controlled Live Gemini Verification (`gemini-3.5-flash-lite`)
 - **Single-Agent Weather (Baseline):** `status=ok`, `agents=['safety_agent']`, `tools=['get_weather']`, `llm_calls=3`, `duration=4437ms` (Manali simulation: `Clouds, 3.12 °C, 35% humidity, 4.93 m/s wind`).
 - **Multi-Agent Safety + Knowledge (Baseline):** `status=ok`, `agents=['safety_agent', 'knowledge_agent']`, `tools=['get_weather', 'get_risk_level', 'search_knowledge_base']`, `llm_calls=6`, `duration=11342ms`, `cited=['S1', 'S2', 'S3', 'S4']`.
-- **Combined Phagwara Post-Correction Probe (`31.2240, 75.7708`, Simulation):** `"Check my current weather and risk, explain cold weather precautions, and find nearby hospitals."` -> `status=partial`, `partial_result=True`, `duration=35157ms` (`< 40000ms` deadline), `tool_calls=5` (`<= 6`), `llm_calls=6` (`<= 6`), `agents=['safety_agent', 'knowledge_agent', 'incident_support_agent']`, `cited=['S1', 'S2', 'S3']` (NDMA Cold Wave & Disaster Do's and Don'ts only; zero administrative address noise), Overpass `find_hospitals` timeout handled honestly with `Facility Lookup Unavailable` and zero hallucinated hospital names or 24/7 claims. Earlier probe with live Overpass (`37795ms`) verified conservative deduplication merged `civilhospital` + `Civil Hospital Phagwara` into one entry (`1.03 km`, `Tel: 1824229369`).
+- **Combined Phagwara Post-Correction Probe (`31.2240, 75.7708`, Simulation, Warmed RAG):** `status=partial`, `partial_result=True`, `duration=12436ms`, `tool_calls=5`, `llm_calls=6`, `search_knowledge_base=14ms` (`ok`, `cited=['S1', 'S2']`), `get_weather=656ms` (`ok`), `check_geofence=61ms` (`ok`), `get_risk_level=0ms` (`ok`), Overpass `find_hospitals` (`504`/`ConnectError`) handled gracefully as `unavailable` with zero hallucinated facilities.
+- **Missing-Location Probe (`client_location=None`):** `status=partial`, `partial_result=True`, `error_category='missing_location'`, `duration=4281ms`, `tool_calls=2`, `llm_calls=3`, `search_knowledge_base=31ms` (`ok`, `cited=['S1', 'S2', 'S3']`), `provider_availability` cleanly separated `missing_location` (`weather`, `geofence`, `hospitals`) without wasting Safety Agent LLM iterations.

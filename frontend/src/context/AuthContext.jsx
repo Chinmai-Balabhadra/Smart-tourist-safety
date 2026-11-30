@@ -25,6 +25,11 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
+      try {
+        sessionStorage.removeItem("sts_assistant_location_ctx");
+      } catch {
+        // ignore storage errors
+      }
       setUser(null);
     });
     return () => {
@@ -38,6 +43,11 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     await logoutUser();
+    try {
+      sessionStorage.removeItem("sts_assistant_location_ctx");
+    } catch {
+      // ignore storage errors
+    }
     setUser(null);
   }, []);
 

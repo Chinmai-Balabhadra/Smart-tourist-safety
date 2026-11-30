@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 import logging
 
 from fastapi import FastAPI, Request
@@ -6,6 +7,8 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.logging_config import configure_logging
+from app.services.embedding_service import embedding_service
+from app.services.vector_store_service import vector_store_service
 from app.routers.admin import router as admin_router
 from app.routers.admin_agents import router as admin_agents_router
 from app.routers.admin_geofences import router as admin_geofences_router
@@ -29,6 +32,19 @@ settings = get_settings()
 configure_logging(settings.log_level)
 logger = logging.getLogger(__name__)
 
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    """Preload existing FAISS index and CPU embedding model at startup when available."""
+    try:
+        vs_status = vector_store_service.status()
+        if vs_status.get("ready"):
+            vector_store_service.load()
+            embedding_service._ensure_loaded()
+    except Exception as exc:
+        logger.warning("RAG preload skipped at startup (%s)", type(exc).__name__)
+    yield
+
+
 app = FastAPI(
     title=settings.app_name,
     version=settings.app_version,
@@ -39,6 +55,7 @@ app = FastAPI(
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

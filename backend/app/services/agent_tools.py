@@ -53,6 +53,9 @@ class ToolRuntimeContext:
     tool_summaries: List[ToolExecutionSummary] = field(default_factory=list)
     collected_sources: List[RetrievedSource] = field(default_factory=list)
     collected_facilities: List[Dict[str, Any]] = field(default_factory=list)
+    collected_weather: Optional[Dict[str, Any]] = None
+    collected_geofences: Optional[Dict[str, Any]] = None
+    collected_risk: Optional[Dict[str, Any]] = None
     tool_outcomes: Dict[str, str] = field(default_factory=dict)
     budget_exhausted: bool = False
     deadline_exceeded: bool = False
@@ -337,6 +340,7 @@ class ToolExecutionService:
             "detail": wx.detail,
         }
         if wx.available:
+            ctx.collected_weather = payload
             summary = (
                 f"Weather tool returned {wx.weather_condition or 'conditions'} "
                 f"({wx.temperature_c}°C, cached={wx.cached}, stale={wx.stale})."
@@ -444,6 +448,7 @@ class ToolExecutionService:
             "zones": zone_items,
             "notice": "All geofences are synthetic academic demonstration zones.",
         }
+        ctx.collected_geofences = payload
         summary = f"Geofence check returned {len(zone_items)} active demonstration zone(s)."
         return "ok", payload, summary, False
 
@@ -458,6 +463,7 @@ class ToolExecutionService:
             destination_label=loc.get("destination_label"),
         )
         ctx.provider_availability["risk_engine"] = "ok"
+        ctx.collected_risk = res
         summary = (
             f"Read-only deterministic risk evaluated: {res['overall_risk_level']} "
             f"(weather={res['weather_risk_level']}, geofence={res['geofence_risk_level']})."
@@ -691,6 +697,14 @@ class ToolExecutionService:
             payload = {"available": False, "error": f"Tool '{tool_name}' timed out."}
             summary_txt = f"Tool '{tool_name}' timed out."
             was_cached = False
+            if tool_name == "search_knowledge_base":
+                ctx.provider_availability["knowledge_base"] = "timeout"
+            elif tool_name == "get_weather":
+                ctx.provider_availability["weather"] = "timeout"
+            elif tool_name == "find_hospitals":
+                ctx.provider_availability["hospitals"] = "timeout"
+            elif tool_name == "find_police_stations":
+                ctx.provider_availability["police_stations"] = "timeout"
         except Exception as exc:
             logger.warning("Tool '%s' failed (%s)", tool_name, type(exc).__name__)
             status_str = "error"

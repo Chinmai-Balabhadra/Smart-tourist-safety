@@ -31,12 +31,46 @@ const WELCOME_MESSAGE = {
     "Academic Prototype Notice: Informational guidance only — not a substitute for professional medical advice or official emergency responders. For real emergencies in India, dial 112.",
 };
 
+const ASSISTANT_LOCATION_STORAGE_KEY = "sts_assistant_location_ctx";
+
+function readStoredLocationCtx() {
+  try {
+    const raw = sessionStorage.getItem(ASSISTANT_LOCATION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      typeof parsed.latitude === "number" &&
+      typeof parsed.longitude === "number" &&
+      (parsed.location_source === "simulation" ||
+        (parsed.location_source === "live_gps" && parsed.location_consent_given === true))
+    ) {
+      return parsed;
+    }
+  } catch {
+    // ignore invalid stored state
+  }
+  return null;
+}
+
+function writeStoredLocationCtx(ctx) {
+  try {
+    if (ctx) {
+      sessionStorage.setItem(ASSISTANT_LOCATION_STORAGE_KEY, JSON.stringify(ctx));
+    } else {
+      sessionStorage.removeItem(ASSISTANT_LOCATION_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export default function TouristAssistantPage() {
   const [mode, setMode] = useState("rag");
   const [statusData, setStatusData] = useState(null);
   const [agentStatusData, setAgentStatusData] = useState(null);
   const [statusLoading, setStatusLoading] = useState(true);
-  const [locationCtx, setLocationCtx] = useState(null);
+  const [locationCtx, setLocationCtx] = useState(() => readStoredLocationCtx());
   const [gpsLoading, setGpsLoading] = useState(false);
   const [gpsError, setGpsError] = useState("");
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
@@ -59,7 +93,7 @@ export default function TouristAssistantPage() {
       if (sessRes.ok && sessRes.data?.session) {
         const s = sessRes.data.session;
         if (typeof s.latest_latitude === "number" && typeof s.latest_longitude === "number") {
-          setLocationCtx({
+          const nextCtx = {
             latitude: s.latest_latitude,
             longitude: s.latest_longitude,
             location_source: s.mode === "simulation" ? "simulation" : "live_gps",
@@ -67,7 +101,8 @@ export default function TouristAssistantPage() {
             destination_label:
               s.mode === "simulation" ? "Active Simulation Session" : "Consented Active GPS Session",
             is_demo: s.mode === "simulation",
-          });
+          };
+          setLocationCtx((prev) => prev || nextCtx);
         }
       }
       setStatusLoading(false);
@@ -88,14 +123,16 @@ export default function TouristAssistantPage() {
       longitude: dest.center[1],
       label: dest.label,
     };
-    setLocationCtx({
+    const nextCtx = {
       latitude: preset.latitude,
       longitude: preset.longitude,
       location_source: "simulation",
-      location_consent_given: false,
+      location_consent_given: true,
       destination_label: `${dest.label} — ${preset.label}`,
       is_demo: true,
-    });
+    };
+    setLocationCtx(nextCtx);
+    writeStoredLocationCtx(nextCtx);
   };
 
   const handleCaptureBrowserGps = () => {
@@ -108,14 +145,16 @@ export default function TouristAssistantPage() {
     navigator.geolocation.getCurrentPosition(
       (pos) => {
         setGpsLoading(false);
-        setLocationCtx({
+        const nextCtx = {
           latitude: pos.coords.latitude,
           longitude: pos.coords.longitude,
           location_source: "live_gps",
           location_consent_given: true,
           destination_label: "Consented Browser GPS",
           is_demo: false,
-        });
+        };
+        setLocationCtx(nextCtx);
+        writeStoredLocationCtx(nextCtx);
       },
       (err) => {
         setGpsLoading(false);
@@ -387,7 +426,10 @@ export default function TouristAssistantPage() {
               {locationCtx && (
                 <button
                   type="button"
-                  onClick={() => setLocationCtx(null)}
+                  onClick={() => {
+                    setLocationCtx(null);
+                    writeStoredLocationCtx(null);
+                  }}
                   className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
                 >
                   Clear Location

@@ -89,7 +89,8 @@ def _infer_required_tools(question: str) -> List[str]:
     """Identify distinct read-only tools explicitly needed to answer the user's question."""
     q = question.lower()
     req: List[str] = []
-    if any(k in q for k in ("weather", "temperature", "rain", "wind", "forecast")):
+    q_without_weather_topics = re.sub(r"\b(cold|hot|extreme|severe)\s+weather\b", "", q)
+    if any(k in q_without_weather_topics for k in ("weather", "temperature", "rain", "wind", "forecast")):
         req.append("get_weather")
     if any(k in q for k in ("geofence", "restricted zone", "hazard zone", "zone")):
         req.append("check_geofence")
@@ -172,10 +173,20 @@ def _enforce_facility_grounding(
             missing_parts.append("nearby hospitals")
         if asked_police and not police_ok:
             missing_parts.append("nearby police stations")
-        notice = (
-            f"\n\n**Facility Lookup Unavailable:** Could not retrieve verified {' and '.join(missing_parts)} "
-            "from OpenStreetMap within the current request budget/provider window."
+        missing_location = (
+            ctx.provider_availability.get("hospitals") == "missing_location"
+            or ctx.provider_availability.get("police_stations") == "missing_location"
         )
+        if missing_location:
+            notice = (
+                f"\n\n**Facility Lookup Unavailable:** Please select a simulation destination or authorize "
+                f"live browser GPS to search {' and '.join(missing_parts)}."
+            )
+        else:
+            notice = (
+                f"\n\n**Facility Lookup Unavailable:** Could not retrieve verified {' and '.join(missing_parts)} "
+                "from OpenStreetMap within the current request budget/provider window."
+            )
         if "Facility Lookup Unavailable" not in cleaned:
             cleaned = (cleaned + notice).strip()
     elif not hospitals_ok and not police_ok and _FACILITY_CLAIM_LINE_RE.search(cleaned):
@@ -218,6 +229,68 @@ def _enforce_facility_grounding(
             cleaned = (cleaned + "\n".join(rows)).strip()
 
     return cleaned, forced_partial
+
+
+def _format_collected_agent_results(agent_name: str, ctx: ToolRuntimeContext) -> str:
+    """Deterministically format collected tool outputs so partial/timeout runs never lose verified data."""
+    if agent_name == "safety_agent":
+        if ctx.resolved_location_mode == "none" and not ctx.collected_weather and not ctx.collected_geofences:
+            return (
+                "No authorized location is currently selected. Please select a simulation destination "
+                "(e.g., Manali, New Delhi, or Phagwara) or authorize live browser GPS to check current "
+                "weather, demonstration geofences, and risk level. Missing location data is not treated as safe (Risk Level: Unknown)."
+            )
+        lines: List[str] = []
+        if ctx.collected_weather:
+            w = ctx.collected_weather
+            lines.append(
+                f"**Current Weather ({w.get('location_name') or 'Authorized Location'}):** "
+                f"{w.get('weather_condition', 'Unknown')} ({w.get('temperature_c')}°C, "
+                f"feels like {w.get('feels_like_c')}°C, humidity {w.get('humidity_pct')}%, "
+                f"wind {w.get('wind_speed_ms')} m/s)."
+            )
+        elif ctx.provider_availability.get("weather"):
+            lines.append(f"**Current Weather:** Unavailable ({ctx.provider_availability['weather']}).")
+
+        if ctx.collected_geofences:
+            g = ctx.collected_geofences
+            z_names = ", ".join(z["name"] for z in (g.get("zones") or [])) or "None"
+            lines.append(
+                f"**Active Demonstration Geofences:** {g.get('active_match_count', 0)} matched ({z_names})."
+            )
+        elif ctx.provider_availability.get("geofence"):
+            lines.append(f"**Active Demonstration Geofences:** Unavailable ({ctx.provider_availability['geofence']}).")
+
+        if ctx.collected_risk:
+            r = ctx.collected_risk
+            lines.append(
+                f"**Deterministic Risk Level:** {r.get('overall_risk_level', 'Unknown')} "
+                f"(Weather: {r.get('weather_risk_level', 'Unknown')}, Geofence: {r.get('geofence_risk_level', 'Unknown')})."
+            )
+        return "\n".join(lines) or "Safety evaluation incomplete; missing data is not treated as safe."
+
+    if agent_name == "knowledge_agent":
+        if ctx.tool_outcomes.get("search_knowledge_base") == "ok" and ctx.collected_sources:
+            return " ".join(
+                f"[{s.source_id}] {s.title}: {s.excerpt[:200]}" for s in ctx.collected_sources[:2]
+            )
+        return (
+            "Grounded safety guidance is currently unavailable because knowledge base retrieval did not "
+            "return verified excerpts within the request budget. No unsupported advice has been generated."
+        )
+
+    # incident_support_agent
+    if ctx.collected_facilities:
+        return f"Found {len(ctx.collected_facilities)} verified OpenStreetMap facility listing(s)."
+    if (
+        ctx.provider_availability.get("hospitals") == "missing_location"
+        or ctx.provider_availability.get("police_stations") == "missing_location"
+    ):
+        return (
+            "Nearby hospital/police station lookup requires an authorized location. "
+            "Please select a simulation destination or authorize live browser GPS."
+        )
+    return "Nearby facility lookup is currently unavailable."
 
 
 def _deterministic_fallback_route(question: str) -> List[str]:
@@ -370,6 +443,32 @@ class MultiAgentOrchestrator:
             return self._deterministic_agent_fallback(agent_name, state, ctx), 0, True, "gemini_unconfigured"
 
         loc_view = resolve_authorized_location(ctx)
+        q_lower = state["sanitized_question"].lower()
+        if agent_name == "safety_agent" and not loc_view["has_location"]:
+            ctx.provider_availability.setdefault("weather", "missing_location")
+            ctx.provider_availability.setdefault("geofence", "missing_location")
+            tool_execution_service.execute_tool(
+                agent_name=agent_name, tool_name="get_risk_level", raw_args={}, ctx=ctx
+            )
+            return _format_collected_agent_results("safety_agent", ctx), 0, True, "missing_location"
+
+        if (
+            agent_name == "incident_support_agent"
+            and not loc_view["has_location"]
+            and "incident" not in q_lower
+            and "sos" not in q_lower
+        ):
+            if "police" in q_lower:
+                ctx.provider_availability["police_stations"] = "missing_location"
+            else:
+                ctx.provider_availability["hospitals"] = "missing_location"
+            return (
+                _format_collected_agent_results("incident_support_agent", ctx),
+                0,
+                True,
+                "missing_location",
+            )
+
         contents: List[genai_types.Content] = [
             genai_types.Content(
                 role="user",
@@ -393,7 +492,7 @@ class MultiAgentOrchestrator:
             timeout_ms = _remaining_timeout_ms(ctx.deadline_mono, settings.gemini_timeout_seconds)
             if timeout_ms is None:
                 return (
-                    f"{agent_name} stopped due to overall request deadline.",
+                    _format_collected_agent_results(agent_name, ctx),
                     llm_calls,
                     True,
                     "deadline_exceeded",
@@ -427,7 +526,16 @@ class MultiAgentOrchestrator:
             fn_calls = getattr(resp, "function_calls", None) or []
             if not fn_calls:
                 text = (getattr(resp, "text", None) or "").strip()
-                return text or f"{agent_name} completed with no additional output.", llm_calls, False, None
+                if agent_name == "knowledge_agent" and (
+                    ctx.tool_outcomes.get("search_knowledge_base") != "ok" or not ctx.collected_sources
+                ):
+                    kb_err = (
+                        "rag_timeout"
+                        if ctx.provider_availability.get("knowledge_base") == "timeout"
+                        else "insufficient_context"
+                    )
+                    return _format_collected_agent_results("knowledge_agent", ctx), llm_calls, True, kb_err
+                return text or _format_collected_agent_results(agent_name, ctx), llm_calls, False, None
 
             # Append model tool-call turn and execute each validated tool
             if getattr(resp, "candidates", None):
@@ -454,7 +562,7 @@ class MultiAgentOrchestrator:
             contents.append(genai_types.Content(role="user", parts=tool_response_parts))
 
         return (
-            f"{agent_name} reached max reasoning iterations ({max_iters}).",
+            _format_collected_agent_results(agent_name, ctx),
             llm_calls,
             True,
             "max_iterations_reached",
@@ -643,6 +751,13 @@ class MultiAgentOrchestrator:
                 for req_tool in agent_required:
                     if req_tool in ctx.tool_outcomes:
                         continue
+                    if (
+                        req_tool in ("get_weather", "check_geofence", "find_hospitals", "find_police_stations")
+                        and ctx.resolved_location_mode == "none"
+                        and not resolve_authorized_location(ctx)["has_location"]
+                    ):
+                        is_part = True
+                        continue
                     if ctx.tool_calls_used >= ctx.max_tool_calls:
                         ctx.budget_exhausted = True
                         is_part = True
@@ -751,11 +866,21 @@ class MultiAgentOrchestrator:
             valid_ids = {s.source_id for s in ctx.collected_sources}
             clean_answer, cited_ids, _ = validate_and_sanitize_output(combined_grounded, valid_ids)
             final_status = "partial" if is_partial else "ok"
+            err_cat = state.get("error_category")
+            if is_partial and not err_cat:
+                avail_vals = set(ctx.provider_availability.values())
+                if "timeout" in avail_vals:
+                    err_cat = "provider_timeout"
+                elif "missing_location" in avail_vals:
+                    err_cat = "missing_location"
+                elif any(v in ("unavailable", "rate_limited", "invalid_response") for v in avail_vals):
+                    err_cat = "provider_unavailable"
             return {
                 **state,
                 "final_answer": clean_answer,
                 "status": final_status,
                 "partial_result": is_partial,
+                "error_category": err_cat,
                 "_cited_ids": cited_ids,  # type: ignore[typeddict-unknown-key]
             }
 

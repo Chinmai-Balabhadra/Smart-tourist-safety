@@ -32,7 +32,11 @@ class EmbeddingService:
             try:
                 from sentence_transformers import SentenceTransformer
 
-                model = SentenceTransformer(target_name, device="cpu")
+                try:
+                    # Prefer local HuggingFace cache first to avoid network metadata checks on cold start.
+                    model = SentenceTransformer(target_name, device="cpu", local_files_only=True)
+                except Exception:
+                    model = SentenceTransformer(target_name, device="cpu")
                 self._model = model
                 self._loaded_model_name = target_name
                 self._embedding_dim = int(model.get_sentence_embedding_dimension())
