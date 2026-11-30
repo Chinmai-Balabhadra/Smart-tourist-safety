@@ -39,3 +39,27 @@ Start servers cleanly (`http://127.0.0.1:8000` & `http://127.0.0.1:5173`):
 ## 4. Next Module Gate
 
 No Module 5–10 features (SOS, weather, risk, Gemini, FAISS RAG, LangGraph/ReAct agents, WebSockets) were implemented. Waiting for explicit user approval before starting Module 5.
+
+---
+
+## 5. Module 4 Closure Addendum (Authorized Manual Browser Verification Record)
+
+### A. User-Confirmed Manual Browser Verifications (Microsoft Edge)
+The following features were manually verified in Microsoft Edge prior to starting Module 5:
+- Live GPS detection and interactive OpenStreetMap/Leaflet rendering.
+- Nominatim reverse geocoding lookup.
+- Manali, New Delhi, and Phagwara simulation presets.
+- Circular and polygon geofence detection, entry and exit alerts, and geofence event history.
+- Administrator creation of custom circular (`id=11`) and polygon (`id=12`) demonstration geofences in **Shimla**, alongside the `6` seeded demonstration geofences (`8` total active geofences persisted cleanly).
+
+### B. Known Minor UI Observations
+- Previously displayed destination notifications can remain visible in the local notification stack after switching demonstration destinations.
+- Selecting a new demonstration destination immediately updates the map viewport center before a new simulated coordinate move is submitted.
+
+### C. Deferred Manual Checks (Moved to Module 10)
+The following interactive browser UI checks were not yet manually executed and remain **PENDING** (deferred to Module 10):
+- Editing existing geofences via `/admin/geofences`.
+- Activating/deactivating geofences via `/admin/geofences` UI and filtering zones by type/status.
+- Mobile-responsive UI walkthrough on `/tourist/map` and `/admin/geofences`.
+- Duplicate entry prevention interactive re-verification in browser UI.
+- Browser-side monitoring session cleanup check on tab close / logout.
