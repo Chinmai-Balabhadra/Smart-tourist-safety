@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 9 — Dashboard Integration & Real-Time Notifications (Unified Tourist & Admin Dashboards, Persistent PostgreSQL Notifications `0008_add_notifications`, Authenticated FastAPI WebSockets + Polling Fallback, Centralized `LocationContext`, 79 Backend Tests + 26 Frontend Tests + Vite Build Complete; Essential Manual Browser Check Pending)
+**Current Progress:** Module 9 — Dashboard Integration & Real-Time Notifications (**COMPLETED WITH WARNINGS** at commits `9981fef` / `127ac7a` / `a25054f`: Unified Tourist & Admin Dashboards, Persistent PostgreSQL Notifications `0008_add_notifications`, Authenticated FastAPI WebSockets + Polling Fallback, Centralized `LocationContext`, 79 Backend Tests + 26 Frontend Tests + Vite Build + Live Backend & Manual Microsoft Edge Verification Complete)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -213,7 +213,11 @@ flowchart TD
 - **APIs & WebSockets:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`, `GET /api/v1/dashboard/tourist`, `GET /api/v1/admin/dashboard/summary`, and authenticated `WS /api/v1/ws/notifications` (Origin + `HttpOnly` JWT cookie + active `AuthenticationSession` verified, multi-tab support, bounded reconnect backoff, and 20s polling fallback).
 - **Event Integration:** Geofence `entry`/`exit`, tourist SOS/incident submissions (to admins), and admin status updates (to incident owners) persist notifications idempotently before WebSocket broadcast; AI agent tools remain strictly read-only.
 - **Frontend Integration:** Centralized `LocationContext` (never persisting live GPS coordinates in browser storage), `NotificationContext` + `NotificationBell` + `NotificationToast`, redesigned `TouristDashboardPage`, and tabbed `AdminDashboardPage`.
-- **Verification:** `79` backend tests passed, `26` frontend tests passed, Vite production build (`288` modules) passed, `alembic check` & `pip check` clean; essential manual Microsoft Edge checks documented in [step_02_testing_and_final_verification.md](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/docs/module_09/step_02_testing_and_final_verification.md).
+- **Verification:**
+  - *Automated (Commit `a25054f`):* `79` backend tests passed, `26` frontend tests passed, Vite production build (`288` modules) passed, `alembic check` (`0008_add_notifications`) & `pip check` clean.
+  - *Controlled Live Backend:* Verified `200 OK` with `CORS=http://127.0.0.1:5173` on `/health/db`, `/dashboard/tourist` (including populated `RiskAssessment`), `/notifications`, `/notifications/unread-count`, and `/location/sessions/current`.
+  - *Manual Microsoft Edge Verification:* Tourist dashboard metrics & simulation propagation to AI Assistant, circular/polygon geofence entry & exit toasts, demo SOS -> admin alert -> admin acknowledgement -> tourist alert, WebSocket connected status, individual & mark-all-read controls, desktop layout, and Pixel 10 (`412 x 924`) mobile emulation verified (see [step_02_testing_and_final_verification.md](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/docs/module_09/step_02_testing_and_final_verification.md)).
+- **Deferred Issues (Module 10):** Repeated `[DEMO]` prefixes in notification titles; potential unread-counter sync issue (`11 -> 9` observed); admin incident metrics may need refresh after SOS notification; distinguish historical risk assessments from current selected location; verify read-state persistence after refresh; remaining smaller-viewport/mobile-menu/notification-panel/physical-device checks; WebSocket reconnect & polling edge cases; single-process WebSocket registry; all previously deferred Modules 1–8 limitations.
 
 ---
 
