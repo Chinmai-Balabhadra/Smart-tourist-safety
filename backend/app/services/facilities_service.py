@@ -36,6 +36,19 @@ def compute_geodesic_distance_m(lat1: float, lon1: float, lat2: float, lon2: flo
     return round(EARTH_RADIUS_M * c, 1)
 
 
+def _compute_bbox(
+    latitude: float, longitude: float, radius_m: int
+) -> Tuple[float, float, float, float]:
+    """Return (south, west, north, east) bounding box for a given radius in metres."""
+    delta_lat = math.degrees(radius_m / EARTH_RADIUS_M)
+    delta_lon = math.degrees(radius_m / (EARTH_RADIUS_M * math.cos(math.radians(latitude))))
+    south = latitude - delta_lat
+    north = latitude + delta_lat
+    west = longitude - delta_lon
+    east = longitude + delta_lon
+    return south, west, north, east
+
+
 def build_overpass_query(
     *,
     latitude: float,
@@ -44,29 +57,37 @@ def build_overpass_query(
     category: FacilityCategoryFilter,
     timeout_seconds: int = 25,
 ) -> str:
-    """Build a strictly bounded Overpass QL query for nearby hospitals and/or police."""
+    """Build a bounding-box Overpass QL query for nearby hospitals and/or police.
+
+    Uses bbox rather than ``around:`` because several public Overpass mirrors
+    return HTTP 504 for expensive radius queries but respond reliably to bbox
+    queries of equivalent or larger coverage.
+    """
     if not (-90.0 <= latitude <= 90.0) or not (-180.0 <= longitude <= 180.0):
         raise ValueError("Coordinates out of WGS84 range.")
     if radius_m < 100 or radius_m > 10000:
         raise ValueError("Search radius_m must be between 100 and 10000 metres.")
 
+    south, west, north, east = _compute_bbox(latitude, longitude, radius_m)
+    bbox = f"{south:.5f},{west:.5f},{north:.5f},{east:.5f}"
+
     filters: List[str] = []
     if category in ("all", "hospital"):
         filters.extend(
             [
-                f'  node["amenity"="hospital"](around:{radius_m},{latitude:.6f},{longitude:.6f});',
-                f'  way["amenity"="hospital"](around:{radius_m},{latitude:.6f},{longitude:.6f});',
-                f'  relation["amenity"="hospital"](around:{radius_m},{latitude:.6f},{longitude:.6f});',
-                f'  node["healthcare"="hospital"](around:{radius_m},{latitude:.6f},{longitude:.6f});',
-                f'  way["healthcare"="hospital"](around:{radius_m},{latitude:.6f},{longitude:.6f});',
+                f'  node["amenity"="hospital"]({bbox});',
+                f'  way["amenity"="hospital"]({bbox});',
+                f'  relation["amenity"="hospital"]({bbox});',
+                f'  node["healthcare"="hospital"]({bbox});',
+                f'  way["healthcare"="hospital"]({bbox});',
             ]
         )
     if category in ("all", "police"):
         filters.extend(
             [
-                f'  node["amenity"="police"](around:{radius_m},{latitude:.6f},{longitude:.6f});',
-                f'  way["amenity"="police"](around:{radius_m},{latitude:.6f},{longitude:.6f});',
-                f'  relation["amenity"="police"](around:{radius_m},{latitude:.6f},{longitude:.6f});',
+                f'  node["amenity"="police"]({bbox});',
+                f'  way["amenity"="police"]({bbox});',
+                f'  relation["amenity"="police"]({bbox});',
             ]
         )
 
@@ -298,10 +319,22 @@ class FacilitiesService:
             timeout_seconds=int(settings.overpass_timeout_seconds),
         )
 
+        # Build an ordered list of endpoints to try.  Primary URL comes first;
+        # fallback URLs (comma-separated in OVERPASS_FALLBACK_URLS) follow.
+        endpoints: List[str] = [settings.overpass_api_url] + settings.overpass_fallback_urls_list
+        # De-duplicate while preserving order (avoid hammering the same host twice).
+        seen_ep: set = set()
+        unique_endpoints: List[str] = []
+        for ep in endpoints:
+            ep = ep.strip()
+            if ep and ep not in seen_ep:
+                seen_ep.add(ep)
+                unique_endpoints.append(ep)
+
         last_status = "unavailable"
         last_detail = "Emergency facility lookup provider is currently unavailable."
 
-        for attempt in range(2):
+        for endpoint_url in unique_endpoints:
             try:
                 with httpx.Client(
                     timeout=settings.overpass_timeout_seconds,
@@ -310,26 +343,16 @@ class FacilitiesService:
                         "Accept": "application/json",
                     },
                 ) as client:
-                    resp = client.post(settings.overpass_api_url, data={"data": query_str})
+                    resp = client.post(endpoint_url, data={"data": query_str})
 
                 if resp.status_code == 200:
                     data = resp.json()
                     elements = data.get("elements") if isinstance(data, dict) else None
                     if not isinstance(elements, list):
-                        return NearbyFacilitiesResponse(
-                            available=False,
-                            cached=False,
-                            provider_status="invalid_response",
-                            search_latitude=latitude,
-                            search_longitude=longitude,
-                            radius_m=clamped_radius,
-                            category=category,
-                            total_count=0,
-                            items=[],
-                            retrieved_at=datetime.now(timezone.utc),
-                            attribution=OVERPASS_ATTRIBUTION,
-                            detail="Overpass provider returned an unexpected response.",
-                        )
+                        logger.warning("Overpass endpoint %s returned unexpected body", endpoint_url)
+                        last_status = "invalid_response"
+                        last_detail = "Overpass provider returned an unexpected response."
+                        continue  # try next endpoint
 
                     parsed_items = self.parse_overpass_elements(
                         elements=elements,
@@ -347,6 +370,11 @@ class FacilitiesService:
                             retrieved_at,
                         )
                     bounded = self._apply_category_limit(parsed_items, category, limit)
+                    logger.info(
+                        "Overpass query succeeded via %s — %d elements parsed",
+                        endpoint_url,
+                        len(parsed_items),
+                    )
                     return NearbyFacilitiesResponse(
                         available=True,
                         cached=False,
@@ -362,36 +390,25 @@ class FacilitiesService:
                     )
 
                 if resp.status_code == 429:
-                    return NearbyFacilitiesResponse(
-                        available=False,
-                        cached=False,
-                        provider_status="rate_limited",
-                        search_latitude=latitude,
-                        search_longitude=longitude,
-                        radius_m=clamped_radius,
-                        category=category,
-                        total_count=0,
-                        items=[],
-                        retrieved_at=datetime.now(timezone.utc),
-                        attribution=OVERPASS_ATTRIBUTION,
-                        detail="Overpass public API rate limit reached; try again shortly.",
-                    )
+                    logger.warning("Overpass rate-limited at %s", endpoint_url)
+                    last_status = "rate_limited"
+                    last_detail = "Overpass public API rate limit reached; try again shortly."
+                    continue  # try next endpoint
 
-                logger.warning("Overpass HTTP status=%s", resp.status_code)
+                logger.warning("Overpass HTTP status=%s at %s", resp.status_code, endpoint_url)
                 last_detail = f"Overpass provider returned HTTP {resp.status_code}."
+                last_status = "unavailable"
                 if resp.status_code < 500:
-                    break
+                    break  # 4xx client error — no point retrying other mirrors with the same query
+
             except httpx.TimeoutException:
-                logger.warning("Overpass request timeout (attempt=%s)", attempt + 1)
+                logger.warning("Overpass timeout at %s", endpoint_url)
                 last_status = "timeout"
                 last_detail = "Overpass request timed out; increase cache reuse or try again."
             except (httpx.HTTPError, ValueError) as exc:
-                logger.warning("Overpass transport/parse error (%s)", type(exc).__name__)
+                logger.warning("Overpass transport/parse error at %s (%s)", endpoint_url, type(exc).__name__)
                 last_status = "unavailable"
                 last_detail = "Unable to connect to Overpass API."
-
-            if attempt == 0:
-                time.sleep(0.4)
 
         return NearbyFacilitiesResponse(
             available=False,

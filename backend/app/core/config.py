@@ -75,7 +75,7 @@ class Settings(BaseSettings):
     weather_cache_ttl_seconds: int = Field(default=600, alias="WEATHER_CACHE_TTL_SECONDS")
 
     overpass_api_url: str = Field(
-        default="https://overpass-api.de/api/interpreter",
+        default="https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         alias="OVERPASS_API_URL",
     )
     overpass_timeout_seconds: float = Field(default=25.0, alias="OVERPASS_TIMEOUT_SECONDS")
@@ -83,6 +83,19 @@ class Settings(BaseSettings):
         default="SmartTouristSafetyAcademicPOC/0.6.0 (CSE473-BTech-Project)",
         alias="OVERPASS_USER_AGENT",
     )
+    overpass_fallback_urls: str = Field(
+        default="https://overpass-api.de/api/interpreter",
+        alias="OVERPASS_FALLBACK_URLS",
+        description=(
+            "Comma-separated list of Overpass API endpoints tried in order when the primary fails. "
+            "Set to empty string to disable fallback."
+        ),
+    )
+
+    @property
+    def overpass_fallback_urls_list(self) -> list[str]:
+        """Return the fallback URL list split from the comma-separated string."""
+        return [u.strip() for u in self.overpass_fallback_urls.split(",") if u.strip()]
     facilities_cache_ttl_seconds: int = Field(default=1800, alias="FACILITIES_CACHE_TTL_SECONDS")
     facilities_default_radius_meters: int = Field(
         default=5000,

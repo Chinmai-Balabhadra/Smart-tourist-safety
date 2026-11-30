@@ -178,7 +178,12 @@ def test_overpass_query_builder_and_geodesic_distance():
     assert "amenity" in q
     assert "hospital" in q
     assert "police" in q
-    assert "around:5000,28.613900,77.209000" in q
+    # Bbox strategy: query must reference computed bounding box values, not around: syntax.
+    assert "around:" not in q
+    # Computed bbox for lat=28.6139, lon=77.2090, radius=5000 m:
+    #   south=28.56893, north=28.65887, west=77.15778, east=77.26022
+    assert "28.56893" in q   # south bound
+    assert "28.65887" in q   # north bound
     assert "out center tags 80;" in q
 
     # ~1 km distance sanity check along meridian (~0.009 deg latitude ~ 1000 m)
