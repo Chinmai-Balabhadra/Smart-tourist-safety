@@ -19,7 +19,90 @@ from app.schemas.facility import (
 
 logger = logging.getLogger(__name__)
 OVERPASS_ATTRIBUTION = "Data © OpenStreetMap contributors, ODbL 1.0 (Overpass API)"
+DEMO_FALLBACK_ATTRIBUTION = (
+    "Offline Academic Demonstration Dataset (Live Overpass API Unavailable — Not Live Data)"
+)
 EARTH_RADIUS_M = 6371000.0
+
+# Clearly labelled offline demonstration landmarks for academic POC continuity
+# when all live Overpass mirrors are unreachable and demo fallback is enabled.
+_DEMO_FACILITIES: Tuple[Dict[str, Any], ...] = (
+    # Manali demonstration region
+    {
+        "osm_type": "node",
+        "osm_id": -900101,
+        "name": "[Demo Fallback] Lady Willingdon Hospital, Manali",
+        "category": "hospital",
+        "latitude": 32.2451,
+        "longitude": 77.1889,
+        "address": "Circuit House Road, Manali, Himachal Pradesh 175131",
+    },
+    {
+        "osm_type": "node",
+        "osm_id": -900102,
+        "name": "[Demo Fallback] Mission Hospital, Manali",
+        "category": "hospital",
+        "latitude": 32.2449,
+        "longitude": 77.1895,
+        "address": "Model Town, Manali, Himachal Pradesh 175131",
+    },
+    {
+        "osm_type": "node",
+        "osm_id": -900103,
+        "name": "[Demo Fallback] Police Station Manali",
+        "category": "police",
+        "latitude": 32.2392,
+        "longitude": 77.1828,
+        "address": "Mall Road / Aleo Link, Manali, Himachal Pradesh 175131",
+    },
+    # New Delhi demonstration region
+    {
+        "osm_type": "node",
+        "osm_id": -900201,
+        "name": "[Demo Fallback] Dr. Ram Manohar Lohia Hospital",
+        "category": "hospital",
+        "latitude": 28.6258,
+        "longitude": 77.2022,
+        "address": "Baba Kharak Singh Marg, New Delhi 110001",
+    },
+    {
+        "osm_type": "node",
+        "osm_id": -900202,
+        "name": "[Demo Fallback] Guru Harkrishan Polyclinic Bangla Sahib",
+        "category": "hospital",
+        "latitude": 28.6263,
+        "longitude": 77.2089,
+        "address": "Bangla Sahib Marg, Connaught Place, New Delhi 110001",
+    },
+    {
+        "osm_type": "node",
+        "osm_id": -900203,
+        "name": "[Demo Fallback] Connaught Place Police Station",
+        "category": "police",
+        "latitude": 28.6328,
+        "longitude": 77.2197,
+        "address": "Baba Kharak Singh Marg, Connaught Place, New Delhi 110001",
+    },
+    # Shimla demonstration region
+    {
+        "osm_type": "node",
+        "osm_id": -900301,
+        "name": "[Demo Fallback] Indira Gandhi Medical College (IGMC) Hospital",
+        "category": "hospital",
+        "latitude": 31.1066,
+        "longitude": 77.1818,
+        "address": "Lakkar Bazar, Shimla, Himachal Pradesh 171001",
+    },
+    {
+        "osm_type": "node",
+        "osm_id": -900302,
+        "name": "[Demo Fallback] Sadar Police Station, Shimla",
+        "category": "police",
+        "latitude": 31.1038,
+        "longitude": 77.1715,
+        "address": "The Mall, Shimla, Himachal Pradesh 171001",
+    },
+)
 
 
 def compute_geodesic_distance_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -148,6 +231,7 @@ class FacilitiesService:
         search_lat: float,
         search_lon: float,
         category_filter: FacilityCategoryFilter,
+        max_distance_m: Optional[int] = None,
     ) -> List[FacilityItem]:
         seen_osm: set[Tuple[str, int]] = set()
         dedup_by_name_loc: Dict[Tuple[str, str, float, float], FacilityItem] = {}
@@ -191,6 +275,10 @@ class FacilitiesService:
                 continue
 
             seen_osm.add((osm_type, osm_id))
+            distance_m = compute_geodesic_distance_m(search_lat, search_lon, float(lat), float(lon))
+            if max_distance_m is not None and distance_m > float(max_distance_m):
+                continue
+
             raw_name = _tag_str(tags, "name", "name:en", "official_name")
             default_label = (
                 "Unnamed Hospital (OSM)" if cat == "hospital" else "Unnamed Police Station (OSM)"
@@ -204,7 +292,7 @@ class FacilitiesService:
                 category=cat,
                 latitude=float(lat),
                 longitude=float(lon),
-                distance_m=compute_geodesic_distance_m(search_lat, search_lon, float(lat), float(lon)),
+                distance_m=distance_m,
                 address=_extract_address(tags),
                 phone=_tag_str(tags, "contact:phone", "phone"),
                 opening_hours=_tag_str(tags, "opening_hours"),
@@ -256,6 +344,43 @@ class FacilitiesService:
         merged.sort(key=lambda x: x.distance_m)
         return merged
 
+    @staticmethod
+    def _build_demo_fallback_items(
+        *,
+        latitude: float,
+        longitude: float,
+        radius_m: int,
+        category: FacilityCategoryFilter,
+        limit: int,
+    ) -> List[FacilityItem]:
+        """Return clearly labelled offline demonstration facilities within circular radius_m."""
+        matches: List[FacilityItem] = []
+        for entry in _DEMO_FACILITIES:
+            cat: FacilityCategory = entry["category"]
+            if category != "all" and cat != category:
+                continue
+            dist_m = compute_geodesic_distance_m(
+                latitude, longitude, float(entry["latitude"]), float(entry["longitude"])
+            )
+            if dist_m > float(radius_m):
+                continue
+            matches.append(
+                FacilityItem(
+                    osm_type=entry["osm_type"],
+                    osm_id=int(entry["osm_id"]),
+                    name=entry["name"],
+                    category=cat,
+                    latitude=float(entry["latitude"]),
+                    longitude=float(entry["longitude"]),
+                    distance_m=dist_m,
+                    address=entry.get("address"),
+                    osm_url="https://www.openstreetmap.org/",
+                    attribution=DEMO_FALLBACK_ATTRIBUTION,
+                )
+            )
+        matches.sort(key=lambda x: x.distance_m)
+        return FacilitiesService._apply_category_limit(matches, category, limit)
+
     def search_nearby_facilities(
         self,
         *,
@@ -265,6 +390,7 @@ class FacilitiesService:
         category: FacilityCategoryFilter = "all",
         limit: int = 10,
         bypass_cache: bool = False,
+        allow_demo_fallback: bool = False,
     ) -> NearbyFacilitiesResponse:
         settings = get_settings()
         clamped_radius = min(max(100, int(radius_m)), settings.facilities_max_radius_meters)
@@ -281,6 +407,7 @@ class FacilitiesService:
                     return NearbyFacilitiesResponse(
                         available=True,
                         cached=True,
+                        is_demo_fallback=False,
                         provider_status="ok",
                         search_latitude=latitude,
                         search_longitude=longitude,
@@ -298,6 +425,7 @@ class FacilitiesService:
                 return NearbyFacilitiesResponse(
                     available=False,
                     cached=False,
+                    is_demo_fallback=False,
                     provider_status="rate_limited",
                     search_latitude=latitude,
                     search_longitude=longitude,
@@ -319,10 +447,9 @@ class FacilitiesService:
             timeout_seconds=int(settings.overpass_timeout_seconds),
         )
 
-        # Build an ordered list of endpoints to try.  Primary URL comes first;
+        # Build an ordered list of endpoints to try. Primary URL comes first;
         # fallback URLs (comma-separated in OVERPASS_FALLBACK_URLS) follow.
         endpoints: List[str] = [settings.overpass_api_url] + settings.overpass_fallback_urls_list
-        # De-duplicate while preserving order (avoid hammering the same host twice).
         seen_ep: set = set()
         unique_endpoints: List[str] = []
         for ep in endpoints:
@@ -333,86 +460,152 @@ class FacilitiesService:
 
         last_status = "unavailable"
         last_detail = "Emergency facility lookup provider is currently unavailable."
+        request_timeout = httpx.Timeout(settings.overpass_timeout_seconds, connect=5.0)
 
-        for endpoint_url in unique_endpoints:
-            try:
-                with httpx.Client(
-                    timeout=settings.overpass_timeout_seconds,
-                    headers={
-                        "User-Agent": settings.overpass_user_agent,
-                        "Accept": "application/json",
-                    },
-                ) as client:
-                    resp = client.post(endpoint_url, data={"data": query_str})
+        for idx, endpoint_url in enumerate(unique_endpoints):
+            # Retry the primary endpoint once on transient transport errors (e.g. keep-alive reset).
+            max_attempts = 2 if idx == 0 else 1
+            for attempt in range(max_attempts):
+                try:
+                    with httpx.Client(
+                        timeout=request_timeout,
+                        headers={
+                            "User-Agent": settings.overpass_user_agent,
+                            "Accept": "application/json",
+                        },
+                    ) as client:
+                        resp = client.post(endpoint_url, data={"data": query_str})
 
-                if resp.status_code == 200:
-                    data = resp.json()
-                    elements = data.get("elements") if isinstance(data, dict) else None
-                    if not isinstance(elements, list):
-                        logger.warning("Overpass endpoint %s returned unexpected body", endpoint_url)
-                        last_status = "invalid_response"
-                        last_detail = "Overpass provider returned an unexpected response."
-                        continue  # try next endpoint
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        elements = data.get("elements") if isinstance(data, dict) else None
+                        if not isinstance(elements, list):
+                            logger.warning("Overpass endpoint %s returned unexpected body", endpoint_url)
+                            last_status = "invalid_response"
+                            last_detail = "Overpass provider returned an unexpected response."
+                            break
 
-                    parsed_items = self.parse_overpass_elements(
-                        elements=elements,
-                        search_lat=latitude,
-                        search_lon=longitude,
-                        category_filter=category,
-                    )
-                    retrieved_at = datetime.now(timezone.utc)
-                    with self._lock:
-                        if len(self._cache) >= self.max_cache_entries:
-                            self._cache.popitem(last=False)
-                        self._cache[cache_key] = (
-                            time.monotonic() + settings.facilities_cache_ttl_seconds,
-                            parsed_items,
-                            retrieved_at,
+                        parsed_items = self.parse_overpass_elements(
+                            elements=elements,
+                            search_lat=latitude,
+                            search_lon=longitude,
+                            category_filter=category,
+                            max_distance_m=clamped_radius,
                         )
-                    bounded = self._apply_category_limit(parsed_items, category, limit)
-                    logger.info(
-                        "Overpass query succeeded via %s — %d elements parsed",
+                        retrieved_at = datetime.now(timezone.utc)
+                        with self._lock:
+                            if len(self._cache) >= self.max_cache_entries:
+                                self._cache.popitem(last=False)
+                            self._cache[cache_key] = (
+                                time.monotonic() + settings.facilities_cache_ttl_seconds,
+                                parsed_items,
+                                retrieved_at,
+                            )
+                        bounded = self._apply_category_limit(parsed_items, category, limit)
+                        logger.info(
+                            "Overpass query succeeded via %s — %d elements within %dm",
+                            endpoint_url,
+                            len(parsed_items),
+                            clamped_radius,
+                        )
+                        return NearbyFacilitiesResponse(
+                            available=True,
+                            cached=False,
+                            is_demo_fallback=False,
+                            provider_status="ok",
+                            search_latitude=latitude,
+                            search_longitude=longitude,
+                            radius_m=clamped_radius,
+                            category=category,
+                            total_count=len(bounded),
+                            items=bounded,
+                            retrieved_at=retrieved_at,
+                            attribution=OVERPASS_ATTRIBUTION,
+                        )
+
+                    if resp.status_code == 429:
+                        logger.warning("Overpass rate-limited at %s", endpoint_url)
+                        last_status = "rate_limited"
+                        last_detail = "Overpass public API rate limit reached; try again shortly."
+                        break
+
+                    logger.warning("Overpass HTTP status=%s at %s", resp.status_code, endpoint_url)
+                    last_detail = f"Overpass provider returned HTTP {resp.status_code}."
+                    last_status = "unavailable"
+                    if resp.status_code < 500:
+                        # 4xx client error — do not retry or fall back to other mirrors
+                        return NearbyFacilitiesResponse(
+                            available=False,
+                            cached=False,
+                            is_demo_fallback=False,
+                            provider_status=last_status,
+                            search_latitude=latitude,
+                            search_longitude=longitude,
+                            radius_m=clamped_radius,
+                            category=category,
+                            total_count=0,
+                            items=[],
+                            retrieved_at=datetime.now(timezone.utc),
+                            attribution=OVERPASS_ATTRIBUTION,
+                            detail=last_detail,
+                        )
+                    break
+
+                except httpx.TimeoutException:
+                    logger.warning("Overpass timeout at %s", endpoint_url)
+                    last_status = "timeout"
+                    last_detail = "Overpass request timed out; increase cache reuse or try again."
+                    break
+                except (httpx.HTTPError, ValueError) as exc:
+                    logger.warning(
+                        "Overpass transport/parse error at %s attempt=%s (%s)",
                         endpoint_url,
-                        len(parsed_items),
+                        attempt + 1,
+                        type(exc).__name__,
                     )
-                    return NearbyFacilitiesResponse(
-                        available=True,
-                        cached=False,
-                        provider_status="ok",
-                        search_latitude=latitude,
-                        search_longitude=longitude,
-                        radius_m=clamped_radius,
-                        category=category,
-                        total_count=len(bounded),
-                        items=bounded,
-                        retrieved_at=retrieved_at,
-                        attribution=OVERPASS_ATTRIBUTION,
-                    )
+                    last_status = "unavailable"
+                    last_detail = "Unable to connect to Overpass API."
+                    if attempt + 1 < max_attempts:
+                        time.sleep(0.8)
 
-                if resp.status_code == 429:
-                    logger.warning("Overpass rate-limited at %s", endpoint_url)
-                    last_status = "rate_limited"
-                    last_detail = "Overpass public API rate limit reached; try again shortly."
-                    continue  # try next endpoint
-
-                logger.warning("Overpass HTTP status=%s at %s", resp.status_code, endpoint_url)
-                last_detail = f"Overpass provider returned HTTP {resp.status_code}."
-                last_status = "unavailable"
-                if resp.status_code < 500:
-                    break  # 4xx client error — no point retrying other mirrors with the same query
-
-            except httpx.TimeoutException:
-                logger.warning("Overpass timeout at %s", endpoint_url)
-                last_status = "timeout"
-                last_detail = "Overpass request timed out; increase cache reuse or try again."
-            except (httpx.HTTPError, ValueError) as exc:
-                logger.warning("Overpass transport/parse error at %s (%s)", endpoint_url, type(exc).__name__)
-                last_status = "unavailable"
-                last_detail = "Unable to connect to Overpass API."
+        if allow_demo_fallback or settings.facilities_demo_fallback_enabled:
+            demo_items = self._build_demo_fallback_items(
+                latitude=latitude,
+                longitude=longitude,
+                radius_m=clamped_radius,
+                category=category,
+                limit=limit,
+            )
+            if demo_items:
+                logger.info(
+                    "Serving %d clearly labelled offline demo fallback facilities for (%.4f, %.4f)",
+                    len(demo_items),
+                    latitude,
+                    longitude,
+                )
+                return NearbyFacilitiesResponse(
+                    available=True,
+                    cached=False,
+                    is_demo_fallback=True,
+                    provider_status="demo_fallback",
+                    search_latitude=latitude,
+                    search_longitude=longitude,
+                    radius_m=clamped_radius,
+                    category=category,
+                    total_count=len(demo_items),
+                    items=demo_items,
+                    retrieved_at=datetime.now(timezone.utc),
+                    attribution=DEMO_FALLBACK_ATTRIBUTION,
+                    detail=(
+                        "Live Overpass API is currently unreachable; displaying clearly labelled "
+                        "offline demonstration facilities for academic POC continuity."
+                    ),
+                )
 
         return NearbyFacilitiesResponse(
             available=False,
             cached=False,
+            is_demo_fallback=False,
             provider_status=last_status,
             search_latitude=latitude,
             search_longitude=longitude,

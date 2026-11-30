@@ -33,7 +33,9 @@ async function ensureCsrfToken() {
 
 async function requestJson(path, options = {}) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 8000);
+  const timeoutMs =
+    Number.isFinite(options.timeoutMs) && options.timeoutMs > 0 ? options.timeoutMs : 8000;
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
   const method = (options.method || "GET").toUpperCase();
 
   const headers = {
@@ -291,6 +293,7 @@ export async function fetchNearbyFacilities({
   category = "all",
   limit = 10,
   refresh = false,
+  allow_demo_fallback = false,
 } = {}) {
   const params = new URLSearchParams({
     latitude: String(latitude),
@@ -302,7 +305,10 @@ export async function fetchNearbyFacilities({
   if (refresh) {
     params.set("refresh", "true");
   }
-  return requestJson(`/facilities/nearby?${params.toString()}`);
+  if (allow_demo_fallback) {
+    params.set("allow_demo_fallback", "true");
+  }
+  return requestJson(`/facilities/nearby?${params.toString()}`, { timeoutMs: 30000 });
 }
 
 export async function assessRisk(payload) {
@@ -310,6 +316,7 @@ export async function assessRisk(payload) {
   return requestJson("/risk/assess", {
     method: "POST",
     body: payload,
+    timeoutMs: 20000,
   });
 }
 

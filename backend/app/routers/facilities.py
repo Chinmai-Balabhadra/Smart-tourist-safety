@@ -22,6 +22,7 @@ def get_nearby_facilities(
     category: FacilityCategoryFilter = Query(default="all"),
     limit: int = Query(default=10, ge=1, le=20),
     refresh: bool = Query(default=False),
+    allow_demo_fallback: bool = Query(default=False),
     _: User = Depends(get_current_active_user),
 ) -> NearbyFacilitiesResponse:
     """Return bounded, straight-line sorted nearby hospitals and/or police stations."""
@@ -34,4 +35,5 @@ def get_nearby_facilities(
         category=category,
         limit=limit,
         bypass_cache=refresh,
+        allow_demo_fallback=allow_demo_fallback,
     )

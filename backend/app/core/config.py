@@ -78,7 +78,7 @@ class Settings(BaseSettings):
         default="https://maps.mail.ru/osm/tools/overpass/api/interpreter",
         alias="OVERPASS_API_URL",
     )
-    overpass_timeout_seconds: float = Field(default=25.0, alias="OVERPASS_TIMEOUT_SECONDS")
+    overpass_timeout_seconds: float = Field(default=15.0, alias="OVERPASS_TIMEOUT_SECONDS")
     overpass_user_agent: str = Field(
         default="SmartTouristSafetyAcademicPOC/0.6.0 (CSE473-BTech-Project)",
         alias="OVERPASS_USER_AGENT",
@@ -89,6 +89,14 @@ class Settings(BaseSettings):
         description=(
             "Comma-separated list of Overpass API endpoints tried in order when the primary fails. "
             "Set to empty string to disable fallback."
+        ),
+    )
+    facilities_demo_fallback_enabled: bool = Field(
+        default=False,
+        alias="FACILITIES_DEMO_FALLBACK_ENABLED",
+        description=(
+            "Optional offline demonstration facility dataset fallback when all live Overpass "
+            "providers are unreachable. Clearly labelled as offline demo data."
         ),
     )
 

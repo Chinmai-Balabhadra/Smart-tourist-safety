@@ -15,10 +15,15 @@ export default function FacilitiesPanel({
   onRadiusChange,
   onCategoryChange,
   onRefresh,
+  onLoadDemoFallback,
   onFocusFacility,
 }) {
   const allItems = facilitiesResponse?.items || [];
   const visibleItems = filterFacilitiesByCategory(allItems, category);
+  const isDemoFallback = Boolean(
+    facilitiesResponse?.is_demo_fallback ||
+      facilitiesResponse?.provider_status === "demo_fallback",
+  );
 
   return (
     <section
@@ -120,11 +125,32 @@ export default function FacilitiesPanel({
             {facilitiesResponse.detail ||
               "Overpass API did not respond cleanly. You can still submit an SOS alert independently."}
           </p>
+          {onLoadDemoFallback && (
+            <button
+              type="button"
+              onClick={onLoadDemoFallback}
+              disabled={loading}
+              className="mt-3 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+            >
+              Load Offline Demo Facilities (Not Live Data)
+            </button>
+          )}
         </div>
       )}
 
       {facilitiesResponse && facilitiesResponse.available && (
         <div className="mt-4 space-y-3">
+          {isDemoFallback && (
+            <div
+              role="status"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
+            >
+              <span className="font-semibold">Offline Demonstration Data (Not Live):</span>{" "}
+              {facilitiesResponse.detail ||
+                "Live Overpass API is currently unreachable. Showing clearly labelled offline demonstration facilities for academic POC continuity."}
+            </div>
+          )}
+
           {facilitiesResponse.distance_notice && (
             <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
               {facilitiesResponse.distance_notice}
@@ -202,7 +228,11 @@ export default function FacilitiesPanel({
 
           <p className="text-xs text-slate-500">
             {facilitiesResponse.attribution || "OpenStreetMap contributors via Overpass API"} &bull;{" "}
-            {facilitiesResponse.cached ? "Served from cache" : "Fresh Overpass query"}
+            {isDemoFallback
+              ? "Offline demonstration fallback dataset (not live data)"
+              : facilitiesResponse.cached
+                ? "Served from cache"
+                : "Fresh Overpass query"}
           </p>
         </div>
       )}

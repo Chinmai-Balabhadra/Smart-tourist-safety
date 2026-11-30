@@ -89,7 +89,7 @@ export default function TouristSafetyPage() {
   }, []);
 
   const loadFacilitiesForCoords = useCallback(
-    async (lat, lon, radiusM, refresh = false) => {
+    async (lat, lon, radiusM, refresh = false, allowDemoFallback = false) => {
       const seq = ++facilitiesSeqRef.current;
       setFacilitiesLoading(true);
       setFacilitiesError("");
@@ -101,6 +101,7 @@ export default function TouristSafetyPage() {
         category: "all",
         limit: 15,
         refresh,
+        allow_demo_fallback: allowDemoFallback,
       });
       if (!isRequestLatest(seq, facilitiesSeqRef.current)) return;
 
@@ -673,6 +674,17 @@ export default function TouristSafetyPage() {
             locationContext.latitude,
             locationContext.longitude,
             facilityRadiusM,
+            true,
+            false,
+          )
+        }
+        onLoadDemoFallback={() =>
+          locationContext &&
+          loadFacilitiesForCoords(
+            locationContext.latitude,
+            locationContext.longitude,
+            facilityRadiusM,
+            true,
             true,
           )
         }

@@ -252,6 +252,121 @@ def test_overpass_parsing_dedup_sorting_and_empty_vs_error():
     assert err_res.provider_status == "unavailable"
 
 
+def test_overpass_circular_distance_filtering_excludes_bbox_corner_outliers():
+    # ~1414m away (bbox corner of a 1000m search) should be filtered out when max_distance_m=1000
+    elements = [
+        {
+            "type": "node",
+            "id": 4001,
+            "lat": 28.6150,
+            "lon": 77.2090,
+            "tags": {"amenity": "hospital", "name": "Inside Circle Hospital"},
+        },
+        {
+            "type": "node",
+            "id": 4002,
+            "lat": 28.6229,
+            "lon": 77.2192,
+            "tags": {"amenity": "hospital", "name": "Corner Outlier Hospital"},
+        },
+    ]
+    filtered = FacilitiesService.parse_overpass_elements(
+        elements=elements,
+        search_lat=28.6139,
+        search_lon=77.2090,
+        category_filter="all",
+        max_distance_m=1000,
+    )
+    assert len(filtered) == 1
+    assert filtered[0].name == "Inside Circle Hospital"
+    assert filtered[0].distance_m <= 1000.0
+
+
+def test_overpass_endpoint_fallback_and_runtime_config():
+    from app.core.config import Settings
+
+    default_cfg = Settings(
+        DATABASE_PASSWORD="test",
+        JWT_SECRET_KEY="a_very_secure_test_secret_key_over_32_bytes_long",
+    )
+    assert "maps.mail.ru" in default_cfg.overpass_api_url
+    assert "https://overpass-api.de/api/interpreter" in default_cfg.overpass_fallback_urls_list
+    assert default_cfg.overpass_timeout_seconds == 15.0
+    assert default_cfg.facilities_demo_fallback_enabled is False
+
+    called_urls: list[str] = []
+
+    def _fallback_handler(*, url: str, **kwargs):
+        called_urls.append(url)
+        if "maps.mail.ru" in url:
+            raise httpx.ConnectError("simulated primary transport failure")
+        return _FakeResponse(
+            200,
+            {
+                "elements": [
+                    {
+                        "type": "node",
+                        "id": 5001,
+                        "lat": 32.2449,
+                        "lon": 77.1895,
+                        "tags": {"amenity": "hospital", "name": "Mission Hospital Manali"},
+                    }
+                ]
+            },
+        )
+
+    svc = FacilitiesService(min_request_interval_s=0.0)
+    with patch(
+        "app.services.facilities_service.httpx.Client",
+        side_effect=lambda **kw: _FakeHttpxClient(_fallback_handler),
+    ):
+        res = svc.search_nearby_facilities(
+            latitude=32.2432, longitude=77.1892, radius_m=5000, bypass_cache=True
+        )
+
+    assert res.available is True
+    assert res.provider_status == "ok"
+    assert res.is_demo_fallback is False
+    assert res.total_count == 1
+    assert res.items[0].name == "Mission Hospital Manali"
+    # Primary retried once (2 calls), then fallback succeeded (1 call)
+    assert len(called_urls) == 3
+    assert "maps.mail.ru" in called_urls[0]
+    assert "maps.mail.ru" in called_urls[1]
+    assert "overpass-api.de" in called_urls[2]
+
+
+def test_overpass_demo_fallback_is_explicitly_labelled_and_opt_in():
+    svc = FacilitiesService(min_request_interval_s=0.0)
+    with patch(
+        "app.services.facilities_service.httpx.Client",
+        side_effect=lambda **kw: _FakeHttpxClient(
+            lambda **req_kw: (_ for _ in ()).throw(httpx.ConnectError("network down"))
+        ),
+    ):
+        # Default opt-in=False must return available=False
+        off_res = svc.search_nearby_facilities(
+            latitude=32.2432, longitude=77.1892, radius_m=5000, bypass_cache=True
+        )
+        assert off_res.available is False
+        assert off_res.is_demo_fallback is False
+
+        # Explicit allow_demo_fallback=True must return clearly labelled offline demo data
+        demo_res = svc.search_nearby_facilities(
+            latitude=32.2432,
+            longitude=77.1892,
+            radius_m=5000,
+            bypass_cache=True,
+            allow_demo_fallback=True,
+        )
+        assert demo_res.available is True
+        assert demo_res.is_demo_fallback is True
+        assert demo_res.provider_status == "demo_fallback"
+        assert demo_res.total_count >= 2
+        assert all("[Demo Fallback]" in item.name for item in demo_res.items)
+        assert "Not Live" in demo_res.attribution
+
+
 # ---------------- Rule-Based Risk Engine Unit Tests ----------------
 
 

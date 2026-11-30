@@ -32,6 +32,7 @@ class NearbyFacilitiesResponse(BaseModel):
 
     available: bool
     cached: bool = False
+    is_demo_fallback: bool = False
     provider_status: str
     search_latitude: float
     search_longitude: float

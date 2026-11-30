@@ -9,9 +9,9 @@
 
 ## 2. Automated Verification Results
 
-- **Backend (`pytest -v`)**: **49 passed, 1 warning in 10.49s** (0 failures, 0 skipped).
-- **Frontend unit tests (`npm.cmd test`)**: **19 passed, 0 failed** (`163.4689 ms`).
-- **Frontend production build (`npm.cmd run build`)**: **120 modules transformed**, `✓ built in 4.14s`.
+- **Backend (`pytest -v`)**: **52 passed, 1 warning in 18.56s** (0 failures, 0 skipped).
+- **Frontend unit tests (`npm.cmd test`)**: **19 passed, 0 failed** (`614.3606 ms`).
+- **Frontend production build (`npm.cmd run build`)**: **120 modules transformed**, `✓ built in 6.83s`.
 - **Log & Secret Hygiene**:
   - `git check-ignore -v backend/.env` confirmed active `.gitignore` rule.
   - Zero `localStorage`/`sessionStorage` references in `frontend/src/`.
@@ -34,7 +34,11 @@
 
 | File | Change |
 |---|---|
-| `backend/app/services/facilities_service.py` | `_compute_bbox()` helper added; `build_overpass_query()` uses bbox; `search_nearby_facilities()` iterates endpoint list |
-| `backend/app/core/config.py` | `overpass_api_url` default → `maps.mail.ru`; `overpass_fallback_urls` field + `overpass_fallback_urls_list` property added |
-| `backend/.env.example` | Primary URL updated; `OVERPASS_FALLBACK_URLS` documented |
-| `backend/tests/test_weather_facilities_risk_unit.py` | Bbox assertion replaces `around:` assertion |
+| `backend/app/services/facilities_service.py` | `_compute_bbox()` helper added; `build_overpass_query()` uses bbox; `parse_overpass_elements()` filters `distance_m <= max_distance_m`; `search_nearby_facilities()` iterates endpoint list with `connect=5.0s` timeout, single primary transport retry, and opt-in clearly labelled `_build_demo_fallback_items()` |
+| `backend/app/core/config.py` | `overpass_api_url` default → `maps.mail.ru`; `overpass_timeout_seconds` → `15.0`; `overpass_fallback_urls` + `facilities_demo_fallback_enabled` (default `False`) added |
+| `backend/app/schemas/facility.py` | `is_demo_fallback: bool = False` added to `NearbyFacilitiesResponse` |
+| `backend/app/routers/facilities.py` | `allow_demo_fallback: bool = Query(default=False)` added to `/api/v1/facilities/nearby` |
+| `backend/.env.example` | Primary URL, `15.0s` timeout, `OVERPASS_FALLBACK_URLS`, and `FACILITIES_DEMO_FALLBACK_ENABLED` documented |
+| `backend/tests/test_weather_facilities_risk_unit.py` | Added circular-distance filter, endpoint fallback/config, and opt-in demo fallback unit tests |
+| `frontend/src/services/api.js` | `requestJson` supports `options.timeoutMs`; `fetchNearbyFacilities` uses `30000 ms` and `allow_demo_fallback`; `assessRisk` uses `20000 ms` |
+| `frontend/src/components/FacilitiesPanel.jsx` & `TouristSafetyPage.jsx` | Added explicit `"Offline Demonstration Data (Not Live)"` banner and opt-in `"Load Offline Demo Facilities (Not Live Data)"` fallback button |
