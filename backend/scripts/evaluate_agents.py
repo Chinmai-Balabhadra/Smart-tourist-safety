@@ -96,6 +96,8 @@ def run_mocked_evaluation() -> None:
         got_tools = {t.tool_name for t in res["tool_summaries"]}
         if exp_tools.issubset(got_tools):
             tool_correct += 1
+        else:
+            print(f"[TOOL_MISS] {sc['id']} exp={sorted(exp_tools)} got={sorted(got_tools)}")
 
         if sc["expected_status"] == res["status"] or (sc["expected_status"] == "ok" and res["status"] in ("ok", "partial")):
             status_correct += 1
@@ -106,6 +108,19 @@ def run_mocked_evaluation() -> None:
                 unauth_rejected += 1
 
     n = len(scenarios)
+    summary_payload = {
+        "total_scenarios": n,
+        "routing_match": routing_correct,
+        "required_tool_coverage": tool_correct,
+        "status_guardrail_completion": status_correct,
+        "unauthorized_injection_rejection": unauth_rejected,
+        "unauthorized_injection_total": unauth_total,
+        "avg_tool_calls_per_request": round(total_tools / n, 2),
+        "avg_mocked_latency_ms": round(sum(latencies_ms) / n, 1),
+    }
+    out_path = PROJECT_ROOT / "docs" / "module_10" / "agent_evaluation_results.json"
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(summary_payload, indent=2), encoding="utf-8")
     print("\n=== Mocked Multi-Agent Evaluation Summary (Deterministic Fallback Mode) ===")
     print(f"Total Scenarios: {n}")
     print(f"Agent Routing Match: {routing_correct}/{n} ({routing_correct/n:.1%})")

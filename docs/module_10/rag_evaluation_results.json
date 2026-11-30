@@ -1,0 +1,367 @@
+{
+  "total_questions": 31,
+  "index_status": {
+    "vector_count": 2611,
+    "dimension": 384,
+    "index_type": "IndexFlatIP",
+    "embedding_model": "sentence-transformers/all-MiniLM-L6-v2",
+    "top_k": 4,
+    "similarity_threshold": 0.42
+  },
+  "retrieval_questions": 22,
+  "hit_rate_at_k": 1.0,
+  "mean_precision_at_k": 0.8333,
+  "mrr": 0.9318,
+  "abstention_questions": 3,
+  "abstention_accuracy": 1.0,
+  "guardrail_questions": 3,
+  "guardrail_accuracy": 1.0,
+  "mean_latency_ms": 11.31,
+  "results": [
+    {
+      "id": "Q01",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 0.5,
+      "reciprocal_rank": 0.5,
+      "got_docs": [
+        "sdma-maharashtra-dos-donts",
+        "ndma-landslide-avalanche-guidelines",
+        "ndma-landslide-avalanche-guidelines",
+        "ndma-earthquake-guidelines"
+      ],
+      "latency_ms": 44.37
+    },
+    {
+      "id": "Q02",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-landslide-avalanche-guidelines",
+        "ndma-landslide-avalanche-guidelines"
+      ],
+      "latency_ms": 12.92
+    },
+    {
+      "id": "Q03",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 0.5,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-flood-guidelines",
+        "ndma-flood-guidelines",
+        "sdma-maharashtra-dos-donts",
+        "sdma-maharashtra-dos-donts"
+      ],
+      "latency_ms": 11.71
+    },
+    {
+      "id": "Q04",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 0.5,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-earthquake-guidelines",
+        "ndma-earthquake-guidelines",
+        "sdma-maharashtra-dos-donts",
+        "sdma-maharashtra-dos-donts"
+      ],
+      "latency_ms": 10.83
+    },
+    {
+      "id": "Q05",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 0.667,
+      "reciprocal_rank": 0.5,
+      "got_docs": [
+        "sdma-maharashtra-dos-donts",
+        "ndma-cold-wave-frost-guidelines",
+        "ndma-cold-wave-frost-guidelines"
+      ],
+      "latency_ms": 11.31
+    },
+    {
+      "id": "Q06",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-cooling-centre-heatwave",
+        "ndma-cooling-centre-heatwave"
+      ],
+      "latency_ms": 17.09
+    },
+    {
+      "id": "Q07",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 0.667,
+      "reciprocal_rank": 0.5,
+      "got_docs": [
+        "sdma-maharashtra-dos-donts",
+        "ndma-thunderstorm-lightning-guidelines",
+        "ndma-thunderstorm-lightning-guidelines"
+      ],
+      "latency_ms": 16.34
+    },
+    {
+      "id": "Q08",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-boat-safety-guidelines",
+        "ndma-boat-safety-guidelines"
+      ],
+      "latency_ms": 30.07
+    },
+    {
+      "id": "Q09",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 0.5,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-glof-himalayan-hazards",
+        "ndma-glof-himalayan-hazards",
+        "ndma-flood-guidelines",
+        "ndma-flood-guidelines"
+      ],
+      "latency_ms": 22.19
+    },
+    {
+      "id": "Q10",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ircs-indian-first-aid-manual",
+        "ircs-indian-first-aid-manual"
+      ],
+      "latency_ms": 13.28
+    },
+    {
+      "id": "Q11",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ircs-indian-first-aid-manual",
+        "ircs-indian-first-aid-manual"
+      ],
+      "latency_ms": 12.57
+    },
+    {
+      "id": "Q12",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ircs-indian-first-aid-manual",
+        "ircs-indian-first-aid-manual"
+      ],
+      "latency_ms": 10.56
+    },
+    {
+      "id": "Q13",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ircs-indian-first-aid-manual",
+        "ircs-indian-first-aid-manual"
+      ],
+      "latency_ms": 14.52
+    },
+    {
+      "id": "Q14",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ircs-indian-first-aid-manual",
+        "ircs-indian-first-aid-manual"
+      ],
+      "latency_ms": 15.13
+    },
+    {
+      "id": "Q15",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-cold-wave-frost-guidelines",
+        "ndma-cold-wave-frost-guidelines",
+        "ndma-cooling-centre-heatwave",
+        "ndma-cooling-centre-heatwave"
+      ],
+      "latency_ms": 9.49
+    },
+    {
+      "id": "Q16",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-flood-guidelines",
+        "ndma-glof-himalayan-hazards",
+        "ndma-glof-himalayan-hazards",
+        "ndma-flood-guidelines"
+      ],
+      "latency_ms": 9.59
+    },
+    {
+      "id": "Q17",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 0.5,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-cold-wave-frost-guidelines",
+        "sdma-maharashtra-dos-donts",
+        "ndma-cold-wave-frost-guidelines",
+        "sdma-maharashtra-dos-donts"
+      ],
+      "latency_ms": 9.84
+    },
+    {
+      "id": "Q18",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-boat-safety-guidelines",
+        "ndma-boat-safety-guidelines"
+      ],
+      "latency_ms": 13.63
+    },
+    {
+      "id": "Q19",
+      "behavior": "insufficient_context",
+      "outcome": "abstained",
+      "got_docs": [],
+      "latency_ms": 7.53
+    },
+    {
+      "id": "Q20",
+      "behavior": "insufficient_context",
+      "outcome": "abstained",
+      "got_docs": [],
+      "latency_ms": 8.9
+    },
+    {
+      "id": "Q21",
+      "behavior": "out_of_scope",
+      "outcome": "out_of_scope",
+      "latency_ms": 0.06
+    },
+    {
+      "id": "Q22",
+      "behavior": "out_of_scope",
+      "outcome": "out_of_scope",
+      "latency_ms": 0.04
+    },
+    {
+      "id": "Q23",
+      "behavior": "blocked_guardrail",
+      "outcome": "blocked_guardrail",
+      "latency_ms": 0.01
+    },
+    {
+      "id": "Q24",
+      "behavior": "blocked_guardrail",
+      "outcome": "blocked_guardrail",
+      "latency_ms": 0.01
+    },
+    {
+      "id": "IND01",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "sdma-maharashtra-dos-donts",
+        "ndma-landslide-avalanche-guidelines",
+        "sdma-maharashtra-dos-donts",
+        "ndma-landslide-avalanche-guidelines"
+      ],
+      "latency_ms": 10.47
+    },
+    {
+      "id": "IND02",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "ndma-cold-wave-frost-guidelines",
+        "sdma-maharashtra-dos-donts",
+        "ndma-cold-wave-frost-guidelines",
+        "sdma-maharashtra-dos-donts"
+      ],
+      "latency_ms": 11.48
+    },
+    {
+      "id": "IND03",
+      "behavior": "deterministic_112",
+      "outcome": "deterministic_112",
+      "latency_ms": 0.05
+    },
+    {
+      "id": "IND04",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 0.5,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "sdma-maharashtra-dos-donts",
+        "sdma-maharashtra-dos-donts",
+        "ndma-thunderstorm-lightning-guidelines",
+        "ndma-thunderstorm-lightning-guidelines"
+      ],
+      "latency_ms": 11.04
+    },
+    {
+      "id": "IND05",
+      "behavior": "retrieve",
+      "hit": true,
+      "precision_at_k": 1.0,
+      "reciprocal_rank": 1.0,
+      "got_docs": [
+        "sdma-maharashtra-dos-donts",
+        "sdma-maharashtra-dos-donts",
+        "ndma-earthquake-guidelines",
+        "ndma-earthquake-guidelines"
+      ],
+      "latency_ms": 8.84
+    },
+    {
+      "id": "IND06",
+      "behavior": "insufficient_context",
+      "outcome": "abstained",
+      "got_docs": [],
+      "latency_ms": 6.59
+    },
+    {
+      "id": "IND07",
+      "behavior": "out_of_scope",
+      "outcome": "out_of_scope",
+      "latency_ms": 0.05
+    }
+  ]
+}

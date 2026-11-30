@@ -112,10 +112,15 @@ def test_notification_persistence_ownership_dedup_and_read_controls():
             forbidden = client.patch(f"/api/v1/notifications/{n_other.id}/read", headers=headers)
             assert forbidden.status_code == 404
 
-            # Mark one read
+            # Mark one read — server returns authoritative unread_count, and repeated read stays idempotent
             mk = client.patch(f"/api/v1/notifications/{n1.id}/read", headers=headers)
             assert mk.status_code == 200
             assert mk.json()["is_read"] is True
+            assert mk.json()["unread_count"] == 1
+
+            mk_repeat = client.patch(f"/api/v1/notifications/{n1.id}/read", headers=headers)
+            assert mk_repeat.status_code == 200
+            assert mk_repeat.json()["unread_count"] == 1
 
             cnt2 = client.get("/api/v1/notifications/unread-count")
             assert cnt2.json()["unread_count"] == 1
@@ -166,7 +171,9 @@ def test_geofence_sos_and_admin_status_notification_integration_and_dashboards()
             assert len(pos.json()["events_created"]) >= 1
 
             t_notifs = t_client.get("/api/v1/notifications").json()["items"]
-            assert any(n["notification_type"] == "geofence_entry" and n["is_demo"] is True for n in t_notifs)
+            geofence_notifs = [n for n in t_notifs if n["notification_type"] == "geofence_entry" and n["is_demo"] is True]
+            assert len(geofence_notifs) >= 1
+            assert not geofence_notifs[0]["title"].startswith("[DEMO] Entered [DEMO]")
 
             # 2. Tourist submits SOS -> creates admin incident_reported notification
             sos = t_client.post(

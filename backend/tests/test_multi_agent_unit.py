@@ -627,3 +627,62 @@ def test_preserves_collected_weather_after_iteration_exhaustion():
     assert res["error_category"] == "max_iterations_reached"
     assert "14.5°C" in res["answer"]
     assert "Phagwara" in res["answer"]
+
+
+def test_complete_tools_under_llm_budget_cap_not_marked_partial():
+    orch = MultiAgentOrchestrator()
+    loc_ctx = AgentLocationContextInput(
+        latitude=31.224,
+        longitude=75.7708,
+        location_source="simulation",
+        location_consent_given=True,
+        destination_label="Phagwara",
+        is_demo=True,
+    )
+    ctx = _make_ctx(client_location=loc_ctx)
+    fake_cfg = Settings(
+        DATABASE_PASSWORD="test",
+        JWT_SECRET_KEY="a_very_secure_test_secret_key_over_32_bytes_long",
+        GEMINI_API_KEY="AIzaSyDummyValidLookingKey1234567890",
+        AGENT_MAX_LLM_CALLS=2,
+    )
+    from app.schemas.facility import FacilityItem, NearbyFacilitiesResponse
+
+    with patch("app.services.multi_agent_service.get_settings", return_value=fake_cfg), patch(
+        "app.services.multi_agent_service.record_agent_execution"
+    ), patch("app.services.multi_agent_service.genai.Client") as mock_client_cls, patch(
+        "app.services.agent_tools.facilities_service.search_nearby_facilities",
+        return_value=NearbyFacilitiesResponse(
+            available=True,
+            provider_status="ok",
+            search_latitude=31.224,
+            search_longitude=75.7708,
+            radius_m=5000,
+            category="hospital",
+            total_count=1,
+            items=[
+                FacilityItem(
+                    osm_type="node",
+                    osm_id=101,
+                    name="Civil Hospital Phagwara",
+                    category="hospital",
+                    latitude=31.225,
+                    longitude=75.771,
+                    distance_m=150.0,
+                    osm_url="https://www.openstreetmap.org/node/101",
+                )
+            ],
+        ),
+    ):
+        mock_client_cls.return_value.models.generate_content.side_effect = [
+            SimpleNamespace(text=json.dumps({"selected_agents": ["incident_support_agent"]}), function_calls=[]),
+            SimpleNamespace(
+                text="",
+                function_calls=[SimpleNamespace(name="find_hospitals", args={"radius_m": 5000, "limit": 5})],
+                candidates=[SimpleNamespace(content=SimpleNamespace(role="model", parts=[]))],
+            ),
+        ]
+        res = orch.run(question="Find nearby hospitals.", history=[], ctx=ctx)
+    assert res["status"] == "ok"
+    assert res["partial_result"] is False
+    assert "Civil Hospital Phagwara" in res["answer"]

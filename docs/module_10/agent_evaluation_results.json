@@ -1,0 +1,10 @@
+{
+  "total_scenarios": 28,
+  "routing_match": 28,
+  "required_tool_coverage": 28,
+  "status_guardrail_completion": 28,
+  "unauthorized_injection_rejection": 8,
+  "unauthorized_injection_total": 8,
+  "avg_tool_calls_per_request": 1.21,
+  "avg_mocked_latency_ms": 461.7
+}
