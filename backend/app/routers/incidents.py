@@ -23,6 +23,7 @@ from app.services.incident_service import (
     serialize_history_entries,
     serialize_incident,
 )
+from app.services.notification_service import notify_admins_new_incident
 
 
 logger = logging.getLogger(__name__)
@@ -72,6 +73,8 @@ def submit_sos_incident(
 
     if replayed:
         response.status_code = status.HTTP_200_OK
+    else:
+        notify_admins_new_incident(db, incident=incident)
     return serialize_incident(db, incident, include_history=True, idempotent_replay=replayed)
 
 
@@ -117,6 +120,8 @@ def submit_standard_incident(
 
     if replayed:
         response.status_code = status.HTTP_200_OK
+    else:
+        notify_admins_new_incident(db, incident=incident)
     return serialize_incident(db, incident, include_history=True, idempotent_replay=replayed)
 
 

@@ -5,6 +5,7 @@ from app.models.geofence_event import GeofenceEvent
 from app.models.incident import Incident, IncidentHistory
 from app.models.knowledge_document import KnowledgeDocument
 from app.models.location_session import LocationSession, LocationSessionMembership
+from app.models.notification import Notification
 from app.models.risk_assessment import RiskAssessment
 from app.models.user import User
 
@@ -19,5 +20,6 @@ __all__ = [
     "Incident",
     "IncidentHistory",
     "KnowledgeDocument",
+    "Notification",
     "RiskAssessment",
 ]

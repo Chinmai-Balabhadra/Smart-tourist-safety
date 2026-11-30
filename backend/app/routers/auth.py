@@ -25,6 +25,7 @@ from app.db.session import get_db
 from app.models.auth_session import AuthenticationSession
 from app.models.user import User
 from app.services.geofence_service import stop_user_active_sessions
+from app.services.websocket_manager import notification_ws_manager
 from app.schemas.auth import (
     CsrfTokenResponse,
     LoginRequest,
@@ -250,6 +251,13 @@ def logout(
                 auth_session.revoked_at = datetime.now(timezone.utc)
             stop_user_active_sessions(db, user_id)
             db.commit()
+            if notification_ws_manager._loop and not notification_ws_manager._loop.is_closed():
+                import asyncio
+
+                asyncio.run_coroutine_threadsafe(
+                    notification_ws_manager.close_user_connections(user_id),
+                    notification_ws_manager._loop,
+                )
         except (jwt.PyJWTError, ValueError, KeyError, SQLAlchemyError):
             db.rollback()
 

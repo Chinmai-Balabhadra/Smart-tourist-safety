@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import AssistantStatus from "../components/AssistantStatus";
 import ChatInput from "../components/ChatInput";
 import ChatMessage from "../components/ChatMessage";
+import { useLocationContext } from "../context/LocationContext";
 import {
   extractErrorMessage,
   fetchAgentsStatus,
   fetchAssistantStatus,
-  fetchCurrentLocationSession,
   sendAgentChat,
   sendAssistantChat,
 } from "../services/api";
@@ -31,48 +31,19 @@ const WELCOME_MESSAGE = {
     "Academic Prototype Notice: Informational guidance only — not a substitute for professional medical advice or official emergency responders. For real emergencies in India, dial 112.",
 };
 
-const ASSISTANT_LOCATION_STORAGE_KEY = "sts_assistant_location_ctx";
-
-function readStoredLocationCtx() {
-  try {
-    const raw = sessionStorage.getItem(ASSISTANT_LOCATION_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (
-      parsed &&
-      typeof parsed.latitude === "number" &&
-      typeof parsed.longitude === "number" &&
-      (parsed.location_source === "simulation" ||
-        (parsed.location_source === "live_gps" && parsed.location_consent_given === true))
-    ) {
-      return parsed;
-    }
-  } catch {
-    // ignore invalid stored state
-  }
-  return null;
-}
-
-function writeStoredLocationCtx(ctx) {
-  try {
-    if (ctx) {
-      sessionStorage.setItem(ASSISTANT_LOCATION_STORAGE_KEY, JSON.stringify(ctx));
-    } else {
-      sessionStorage.removeItem(ASSISTANT_LOCATION_STORAGE_KEY);
-    }
-  } catch {
-    // ignore storage errors
-  }
-}
-
 export default function TouristAssistantPage() {
   const [mode, setMode] = useState("rag");
   const [statusData, setStatusData] = useState(null);
   const [agentStatusData, setAgentStatusData] = useState(null);
   const [statusLoading, setStatusLoading] = useState(true);
-  const [locationCtx, setLocationCtx] = useState(() => readStoredLocationCtx());
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsError, setGpsError] = useState("");
+  const {
+    locationCtx,
+    gpsLoading,
+    gpsError,
+    selectSimulationPreset,
+    requestConsentedGps,
+    clearLocation,
+  } = useLocationContext();
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [inputValue, setInputValue] = useState("");
   const [validationError, setValidationError] = useState("");
@@ -82,29 +53,10 @@ export default function TouristAssistantPage() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      fetchAssistantStatus(),
-      fetchAgentsStatus(),
-      fetchCurrentLocationSession(),
-    ]).then(([ragRes, agRes, sessRes]) => {
+    Promise.all([fetchAssistantStatus(), fetchAgentsStatus()]).then(([ragRes, agRes]) => {
       if (!active) return;
       if (ragRes.ok && ragRes.data) setStatusData(ragRes.data);
       if (agRes.ok && agRes.data) setAgentStatusData(agRes.data);
-      if (sessRes.ok && sessRes.data?.session) {
-        const s = sessRes.data.session;
-        if (typeof s.latest_latitude === "number" && typeof s.latest_longitude === "number") {
-          const nextCtx = {
-            latitude: s.latest_latitude,
-            longitude: s.latest_longitude,
-            location_source: s.mode === "simulation" ? "simulation" : "live_gps",
-            location_consent_given: Boolean(s.consent_given || s.mode === "simulation"),
-            destination_label:
-              s.mode === "simulation" ? "Active Simulation Session" : "Consented Active GPS Session",
-            is_demo: s.mode === "simulation",
-          };
-          setLocationCtx((prev) => prev || nextCtx);
-        }
-      }
       setStatusLoading(false);
     });
     return () => {
@@ -117,51 +69,11 @@ export default function TouristAssistantPage() {
   }, [messages, sending]);
 
   const handleSelectSimulation = (dest) => {
-    setGpsError("");
-    const preset = dest.presets?.insideCircle || {
-      latitude: dest.center[0],
-      longitude: dest.center[1],
-      label: dest.label,
-    };
-    const nextCtx = {
-      latitude: preset.latitude,
-      longitude: preset.longitude,
-      location_source: "simulation",
-      location_consent_given: true,
-      destination_label: `${dest.label} — ${preset.label}`,
-      is_demo: true,
-    };
-    setLocationCtx(nextCtx);
-    writeStoredLocationCtx(nextCtx);
+    selectSimulationPreset(dest, "insideCircle");
   };
 
   const handleCaptureBrowserGps = () => {
-    setGpsError("");
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsError("Browser geolocation unavailable. Select a simulation preset instead.");
-      return;
-    }
-    setGpsLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsLoading(false);
-        const nextCtx = {
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
-          location_source: "live_gps",
-          location_consent_given: true,
-          destination_label: "Consented Browser GPS",
-          is_demo: false,
-        };
-        setLocationCtx(nextCtx);
-        writeStoredLocationCtx(nextCtx);
-      },
-      (err) => {
-        setGpsLoading(false);
-        setGpsError(err?.message || "GPS permission denied or unavailable.");
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 },
-    );
+    requestConsentedGps();
   };
 
   const handleSubmitQuestion = async (overrideQuestion) => {
@@ -426,10 +338,7 @@ export default function TouristAssistantPage() {
               {locationCtx && (
                 <button
                   type="button"
-                  onClick={() => {
-                    setLocationCtx(null);
-                    writeStoredLocationCtx(null);
-                  }}
+                  onClick={clearLocation}
                   className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
                 >
                   Clear Location

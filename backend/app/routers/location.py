@@ -10,8 +10,11 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_active_user, require_csrf
 from app.db.session import get_db
+from app.models.geofence import Geofence
+from app.models.geofence_event import GeofenceEvent
 from app.models.location_session import LocationSession
 from app.models.user import User
+from app.services.notification_service import notify_geofence_events
 from app.schemas.location import (
     ActiveGeofenceMatch,
     LocationSessionPublic,
@@ -167,6 +170,18 @@ def update_session_position(
         )
         db.commit()
         db.refresh(session_obj)
+        if events_created:
+            ev_ids = [e.event_id for e in events_created]
+            ev_rows = db.query(GeofenceEvent).filter(GeofenceEvent.id.in_(ev_ids)).all()
+            gf_ids = {e.geofence_id for e in ev_rows}
+            gf_rows = db.query(Geofence).filter(Geofence.id.in_(gf_ids)).all() if gf_ids else []
+            gf_map = {g.id: (g.name, g.severity, g.is_demo) for g in gf_rows}
+            notify_geofence_events(
+                db,
+                user_id=current_user.id,
+                events=ev_rows,
+                geofence_names=gf_map,
+            )
     except HTTPException:
         db.rollback()
         raise

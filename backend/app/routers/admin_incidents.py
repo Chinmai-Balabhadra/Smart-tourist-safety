@@ -28,6 +28,7 @@ from app.services.incident_service import (
     transition_incident_status,
     update_incident_priority,
 )
+from app.services.notification_service import notify_tourist_incident_update
 
 
 logger = logging.getLogger(__name__)
@@ -144,6 +145,15 @@ def admin_update_incident_status(
             detail="Unable to update incident status.",
         )
 
+    latest_hist = incident.history[-1] if incident.history else None
+    prev_status = latest_hist.previous_status if latest_hist else "Reported"
+    notify_tourist_incident_update(
+        db,
+        incident=incident,
+        previous_status=prev_status,
+        new_status=incident.status,
+        history_id=latest_hist.id if latest_hist else None,
+    )
     return serialize_incident(db, incident, include_reporter=True, include_history=True)
 
 

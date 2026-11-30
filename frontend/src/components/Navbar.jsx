@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import NotificationBell from "./NotificationBell";
 
 export default function Navbar() {
   const { user, logout } = useAuth();
@@ -38,15 +39,18 @@ export default function Navbar() {
           </div>
         </Link>
 
-        <button
-          type="button"
-          onClick={() => setMenuOpen((prev) => !prev)}
-          aria-label="Toggle navigation menu"
-          aria-expanded={menuOpen}
-          className="inline-flex items-center rounded-md p-2 text-slate-300 hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-teal-500 md:hidden"
-        >
-          <span className="text-sm font-medium">{menuOpen ? "Close" : "Menu"}</span>
-        </button>
+        <div className="flex items-center gap-2 md:hidden">
+          {user && <NotificationBell />}
+          <button
+            type="button"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-label="Toggle navigation menu"
+            aria-expanded={menuOpen}
+            className="inline-flex min-h-[40px] items-center rounded-md px-2.5 py-2 text-slate-300 hover:bg-slate-800 hover:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+          >
+            <span className="text-sm font-medium">{menuOpen ? "Close" : "Menu"}</span>
+          </button>
+        </div>
 
         <div className="hidden items-center gap-2 md:flex">
           <NavLink to="/system-status" className={navLinkClass}>
@@ -94,6 +98,7 @@ export default function Navbar() {
               <NavLink to="/profile" className={navLinkClass}>
                 Profile
               </NavLink>
+              <NotificationBell />
               <button
                 type="button"
                 onClick={handleLogout}

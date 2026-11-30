@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 8 — ReAct Agent and Multi-Agent System (**COMPLETED WITH WARNINGS** at commit `210e018`: LangGraph Orchestration, 8 Read-Only Tools, Alembic `0007_add_agent_logs`, 76 Backend Tests + 24 Frontend Tests + Vite Build + 22-Scenario Mocked Eval + Controlled Live & Manual Microsoft Edge Verification Complete)
+**Current Progress:** Module 9 — Dashboard Integration & Real-Time Notifications (Unified Tourist & Admin Dashboards, Persistent PostgreSQL Notifications `0008_add_notifications`, Authenticated FastAPI WebSockets + Polling Fallback, Centralized `LocationContext`, 79 Backend Tests + 26 Frontend Tests + Vite Build Complete; Essential Manual Browser Check Pending)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -204,6 +204,16 @@ flowchart TD
   - *Controlled Live Probes:* Phagwara simulation (`12436 ms`, `search_knowledge_base` `14 ms`) and missing-location (`4281 ms`, `error_category=missing_location`, RAG `31 ms`).
   - *Manual Microsoft Edge Verification:* Phagwara 3-agent test (`21.25 s`, all 5 tools `OK`, `5` hospitals within `5 km`, `4` source cards, partial-result banner warning), Missing-location test (`5.66 s`, `Unknown` risk, `4` KB passages / `3` source cards, facility unavailable due to missing location), and Admin dashboard execution metrics/logs.
 - **Remaining Limitations (Deferred to Module 10):** Intermittent Overpass failures; Gemini free-tier quota limits; partial-result banner appearing despite all 5 tools succeeding; `95.5%` mocked tool coverage; non-blocking `sentence-transformers` `FutureWarning`; medical grounding error (alcohol explanation described vasoconstriction instead of peripheral vasodilation); unconfirmed browser-refresh location persistence; `sessionStorage` location privacy/cleanup review; regex PII scrubbing covers emails/tokens rather than arbitrary names.
+
+---
+
+## Module 9 Dashboard Integration & Real-Time Notifications
+
+- **Database Schema (`0008_add_notifications`):** Persistent `notifications` table with deduplication (`uq_notifications_recipient_dedup`), severity (`info`, `warning`, `critical`), `[DEMO]` tagging, and composite unread/history indexes.
+- **APIs & WebSockets:** `GET /api/v1/notifications`, `GET /api/v1/notifications/unread-count`, `PATCH /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all`, `GET /api/v1/dashboard/tourist`, `GET /api/v1/admin/dashboard/summary`, and authenticated `WS /api/v1/ws/notifications` (Origin + `HttpOnly` JWT cookie + active `AuthenticationSession` verified, multi-tab support, bounded reconnect backoff, and 20s polling fallback).
+- **Event Integration:** Geofence `entry`/`exit`, tourist SOS/incident submissions (to admins), and admin status updates (to incident owners) persist notifications idempotently before WebSocket broadcast; AI agent tools remain strictly read-only.
+- **Frontend Integration:** Centralized `LocationContext` (never persisting live GPS coordinates in browser storage), `NotificationContext` + `NotificationBell` + `NotificationToast`, redesigned `TouristDashboardPage`, and tabbed `AdminDashboardPage`.
+- **Verification:** `79` backend tests passed, `26` frontend tests passed, Vite production build (`288` modules) passed, `alembic check` & `pip check` clean; essential manual Microsoft Edge checks documented in [step_02_testing_and_final_verification.md](file:///C:/Users/ASUS/OneDrive/Desktop/Project-473/docs/module_09/step_02_testing_and_final_verification.md).
 
 ---
 

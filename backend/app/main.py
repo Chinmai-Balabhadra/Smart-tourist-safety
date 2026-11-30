@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 import logging
 
@@ -9,6 +10,7 @@ from app.core.config import get_settings
 from app.core.logging_config import configure_logging
 from app.services.embedding_service import embedding_service
 from app.services.vector_store_service import vector_store_service
+from app.services.websocket_manager import notification_ws_manager
 from app.routers.admin import router as admin_router
 from app.routers.admin_agents import router as admin_agents_router
 from app.routers.admin_geofences import router as admin_geofences_router
@@ -18,11 +20,13 @@ from app.routers.admin_risk import router as admin_risk_router
 from app.routers.agents import router as agents_router
 from app.routers.assistant import router as assistant_router
 from app.routers.auth import router as auth_router
+from app.routers.dashboard import router as dashboard_router
 from app.routers.facilities import router as facilities_router
 from app.routers.geofences import router as geofences_router
 from app.routers.health import router as health_router
 from app.routers.incidents import router as incidents_router
 from app.routers.location import router as location_router
+from app.routers.notifications import router as notifications_router
 from app.routers.risk import router as risk_router
 from app.routers.users import router as users_router
 from app.routers.weather import router as weather_router
@@ -34,7 +38,8 @@ logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    """Preload existing FAISS index and CPU embedding model at startup when available."""
+    """Capture event loop for WebSocket delivery and preload RAG index/model when ready."""
+    notification_ws_manager.set_loop(asyncio.get_running_loop())
     try:
         vs_status = vector_store_service.status()
         if vs_status.get("ready"):
@@ -94,3 +99,5 @@ app.include_router(assistant_router, prefix="/api/v1")
 app.include_router(admin_knowledge_router, prefix="/api/v1")
 app.include_router(agents_router, prefix="/api/v1")
 app.include_router(admin_agents_router, prefix="/api/v1")
+app.include_router(notifications_router, prefix="/api/v1")
+app.include_router(dashboard_router, prefix="/api/v1")

@@ -3,10 +3,12 @@ import { Link, useNavigate } from "react-router-dom";
 import ErrorState from "../components/ErrorState";
 import LoadingState from "../components/LoadingState";
 import { useAuth } from "../context/AuthContext";
+import { useNotifications } from "../context/NotificationContext";
 import {
   extractErrorMessage,
   fetchAdminAgentLogs,
   fetchAdminAgentSummary,
+  fetchAdminDashboardSummary,
   fetchAdminIncidentsSummary,
   fetchAdminKnowledgeSummary,
   fetchAdminRiskSummary,
@@ -24,8 +26,11 @@ const UPCOMING_ADMIN_MODULES = [
 
 export default function AdminDashboardPage() {
   const { user, logout } = useAuth();
+  const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
   const navigate = useNavigate();
 
+  const [activeTab, setActiveTab] = useState("all");
+  const [adminOverview, setAdminOverview] = useState(null);
   const [usersData, setUsersData] = useState({ items: [], total: 0, page: 1, page_size: 10 });
   const [incidentSummary, setIncidentSummary] = useState(null);
   const [riskSummary, setRiskSummary] = useState(null);
@@ -40,14 +45,18 @@ export default function AdminDashboardPage() {
   const loadUsers = useCallback(async (targetPage, targetAgentPage = 1) => {
     setLoading(true);
     setError("");
-    const [res, sumRes, riskRes, kbRes, agSumRes, agLogsRes] = await Promise.all([
+    const [res, sumRes, riskRes, kbRes, agSumRes, agLogsRes, ovRes] = await Promise.all([
       fetchAdminUsers(targetPage, 10),
       fetchAdminIncidentsSummary(),
       fetchAdminRiskSummary(),
       fetchAdminKnowledgeSummary(),
       fetchAdminAgentSummary(),
       fetchAdminAgentLogs({ page: targetAgentPage, pageSize: 5 }),
+      fetchAdminDashboardSummary(),
     ]);
+    if (ovRes.ok && ovRes.data) {
+      setAdminOverview(ovRes.data);
+    }
     if (sumRes.ok && sumRes.data) {
       setIncidentSummary(sumRes.data);
     }
@@ -142,11 +151,126 @@ export default function AdminDashboardPage() {
             incident(s) pending administrator review (Total logged: {incidentSummary.total}).
           </span>
           <Link to="/admin/incidents" className="font-semibold underline">
-            Open Incident Queue &rarr;
+            Open Incident Console &rarr;
           </Link>
         </div>
       )}
 
+      {/* Database-Backed Overview Metrics */}
+      {adminOverview?.metrics && (
+        <section
+          aria-label="Administrator overview metrics"
+          className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Registered Users</p>
+            <p className="mt-1.5 text-2xl font-bold text-slate-900">{adminOverview.metrics.total_users}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Active Demo Geofences</p>
+            <p className="mt-1.5 text-2xl font-bold text-slate-900">{adminOverview.metrics.active_geofences}</p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+              Incidents (Open / Resolved)
+            </p>
+            <p className="mt-1.5 text-2xl font-bold text-slate-900">
+              {adminOverview.metrics.total_incidents}{" "}
+              <span className="text-xs font-medium text-slate-500">
+                ({adminOverview.metrics.open_incidents} open / {adminOverview.metrics.resolved_incidents} resolved)
+              </span>
+            </p>
+          </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Unread Admin Alerts</p>
+            <p className="mt-1.5 text-2xl font-bold text-teal-800">
+              {unreadCount ?? adminOverview.metrics.unread_notifications}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Section Filter Tabs */}
+      <nav aria-label="Dashboard sections" className="mt-6 flex flex-wrap gap-2">
+        {[
+          { id: "all", label: "All Sections" },
+          { id: "operations", label: "Users & Operations" },
+          { id: "risk", label: "Risk & Providers" },
+          { id: "ai", label: "Knowledge & AI Agents" },
+          { id: "notifications", label: `Notifications (${unreadCount})` },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            onClick={() => setActiveTab(tab.id)}
+            className={`min-h-[38px] rounded-lg px-3.5 py-1.5 text-xs font-semibold transition ${
+              activeTab === tab.id
+                ? "bg-slate-900 text-white"
+                : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </nav>
+
+      {(activeTab === "all" || activeTab === "notifications") && (
+        <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-semibold text-slate-900">
+                Administrator Notification Center
+              </h2>
+              <p className="text-xs text-slate-500">
+                Persisted real-time SOS &amp; incident alerts ({unreadCount} unread)
+              </p>
+            </div>
+            {unreadCount > 0 && (
+              <button
+                type="button"
+                onClick={markAllRead}
+                className="rounded-lg bg-teal-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-teal-800"
+              >
+                Mark All Read
+              </button>
+            )}
+          </div>
+          {!notifications.length ? (
+            <p className="mt-4 rounded-lg bg-slate-50 p-4 text-xs text-slate-500">
+              No administrator notifications recorded yet.
+            </p>
+          ) : (
+            <ul className="mt-4 divide-y divide-slate-100">
+              {notifications.slice(0, 8).map((n) => (
+                <li key={n.id} className="flex items-center justify-between gap-3 py-2.5 text-xs">
+                  <div>
+                    <p className="font-semibold text-slate-900">
+                      {!n.is_read && <span className="mr-1.5 inline-block h-2 w-2 rounded-full bg-rose-600" />}
+                      {n.is_demo ? "[DEMO] " : ""}
+                      {n.title}
+                    </p>
+                    <p className="text-slate-600">{n.message}</p>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <span className="text-slate-400">{formatTimestampReadable(n.created_at)}</span>
+                    {!n.is_read && (
+                      <button
+                        type="button"
+                        onClick={() => markRead(n.id)}
+                        className="rounded border border-slate-300 px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        Read
+                      </button>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+
+      {(activeTab === "all" || activeTab === "operations") && (
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -261,7 +385,9 @@ export default function AdminDashboardPage() {
           </div>
         )}
       </section>
+      )}
 
+      {(activeTab === "all" || activeTab === "risk") && (
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -387,7 +513,9 @@ export default function AdminDashboardPage() {
           <p className="mt-3 text-xs text-slate-500">Loading risk assessment summary...</p>
         )}
       </section>
+      )}
 
+      {(activeTab === "all" || activeTab === "ai") && (
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -452,7 +580,9 @@ export default function AdminDashboardPage() {
           <p className="mt-3 text-xs text-slate-500">Loading knowledge base summary...</p>
         )}
       </section>
+      )}
 
+      {(activeTab === "all" || activeTab === "risk") && (
       <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -592,6 +722,7 @@ export default function AdminDashboardPage() {
           <p className="mt-3 text-xs text-slate-500">Loading agent execution logs...</p>
         )}
       </section>
+      )}
 
       <section className="mt-6">
         <h2 className="text-lg font-semibold text-slate-900">

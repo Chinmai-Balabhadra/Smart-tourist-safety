@@ -386,4 +386,43 @@ export async function fetchAdminAgentLogs({ page = 1, pageSize = 10 } = {}) {
   return requestJson(`/admin/agents/logs?${params.toString()}`);
 }
 
+export async function fetchNotifications({ page = 1, pageSize = 20, unreadOnly = false } = {}) {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+    unread_only: String(Boolean(unreadOnly)),
+  });
+  return requestJson(`/notifications?${params.toString()}`);
+}
+
+export async function fetchUnreadNotificationCount() {
+  return requestJson("/notifications/unread-count");
+}
+
+export async function markNotificationRead(notificationId) {
+  await ensureCsrfToken();
+  return requestJson(`/notifications/${encodeURIComponent(notificationId)}/read`, {
+    method: "PATCH",
+  });
+}
+
+export async function markAllNotificationsRead() {
+  await ensureCsrfToken();
+  return requestJson("/notifications/read-all", { method: "POST" });
+}
+
+export async function fetchTouristDashboardSummary() {
+  return requestJson("/dashboard/tourist");
+}
+
+export async function fetchAdminDashboardSummary() {
+  return requestJson("/admin/dashboard/summary");
+}
+
+export function getNotificationsWebSocketUrl() {
+  const base = API_BASE_URL.replace(/\/api\/v1\/?$/, "");
+  const wsBase = base.replace(/^https:/i, "wss:").replace(/^http:/i, "ws:");
+  return `${wsBase}/api/v1/ws/notifications`;
+}
+
 export { API_BASE_URL };

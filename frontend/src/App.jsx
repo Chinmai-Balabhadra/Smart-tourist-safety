@@ -1,9 +1,12 @@
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import Navbar from "./components/Navbar";
+import NotificationToast from "./components/NotificationToast";
 import ProtectedRoute from "./components/ProtectedRoute";
 import RoleProtectedRoute from "./components/RoleProtectedRoute";
 import { AuthProvider } from "./context/AuthContext";
+import { LocationProvider } from "./context/LocationContext";
+import { NotificationProvider } from "./context/NotificationContext";
 import AdminDashboardPage from "./pages/AdminDashboardPage";
 import AdminGeofencesPage from "./pages/AdminGeofencesPage";
 import AdminIncidentsPage from "./pages/AdminIncidentsPage";
@@ -25,9 +28,12 @@ export default function App() {
   return (
     <BrowserRouter>
       <AuthProvider>
-        <div className="min-h-screen bg-slate-50 text-slate-900">
-          <Navbar />
-          <Routes>
+        <LocationProvider>
+          <NotificationProvider>
+            <div className="min-h-screen bg-slate-50 text-slate-900 overflow-x-hidden">
+              <Navbar />
+              <NotificationToast />
+              <Routes>
             <Route path="/" element={<LandingPage />} />
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/login" element={<LoginPage />} />
@@ -114,8 +120,10 @@ export default function App() {
             <Route path="/unauthorized" element={<UnauthorizedPage />} />
             <Route path="/system-status" element={<SystemStatusPage />} />
             <Route path="*" element={<NotFoundPage />} />
-          </Routes>
-        </div>
+              </Routes>
+            </div>
+          </NotificationProvider>
+        </LocationProvider>
       </AuthProvider>
     </BrowserRouter>
   );
