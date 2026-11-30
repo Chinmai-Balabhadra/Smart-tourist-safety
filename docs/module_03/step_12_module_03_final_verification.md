@@ -19,22 +19,22 @@
 |---|---|---|
 | `pip check` | `backend/.venv` dependency graph | Passed (`No broken requirements found.`) |
 | `alembic current` & `alembic check` | PostgreSQL `smart_tourist_safety` | Passed (`0002_add_auth_sessions (head)`, `No new upgrade operations detected.`) |
-| `pytest -v` | 24 backend unit, security & live DB integration tests | Passed (`24 passed, 1 warning in 2.50s`) |
-| `npm.cmd test` | Frontend `/health` & `/health/db` mapping regression tests | Passed (`3 passed, 0 failed`) |
+| `pytest -v` | 24 backend unit, security & live DB integration tests | Passed (`24 passed, 1 warning in 3.51s`) |
+| `npm.cmd test` | Frontend health mapping & auth/401/CSRF regression tests | Passed (`6 passed, 0 failed`) |
 | `npm.cmd run build` | Vite production bundle (React + Router + Tailwind) | Passed (`59 modules transformed`, `0` errors) |
 | Secret & Storage Scan | `frontend/dist/assets/*.js` & `frontend/src/` | Passed (`0` secret or `localStorage`/`sessionStorage` matches) |
-| Live Uvicorn + Vite Probe | Health, PostGIS, CORS, CSRF, `/auth/me`, SPA routes | Passed (`200`/`401` as expected) |
-| Database Cleanliness | `users` & `authentication_sessions` counts | Clean (`0` residual test rows) |
+| Live Uvicorn E2E Probe | Health, PostGIS, Origin `127.0.0.1`, Cookies, CSRF, `/users/me`, RBAC, Logout | Passed (`201`/`200`/`403`/`401` verified) |
+| Existing User Accounts | Demo Tourist preservation during automated checks | Preserved (`total >= 2` verified; only temporary test accounts removed) |
 | Chrome DevTools `browser` Subagent | Automated headless browser check | Failed (`DevToolsActivePort` `ENOENT` host setup limitation; pending manual Microsoft Edge verification) |
 
 ## 3. Manual Browser Verification Checklist (Pending User Execution)
 
 1. Start backend: `cd backend && .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000`
-2. Start frontend: `cd frontend && npm.cmd run dev -- --host localhost --port 5173`
-3. Open `http://localhost:5173` in Microsoft Edge:
-   - Check `/system-status` shows all 3 connectivity cards green with valid application name, version, environment, timestamp, database status, and PostGIS version (retest after regression fix; stop/restart backend to verify unavailable & recovery cards).
-   - Register a tourist account via `/register`, sign in via `/login`, confirm redirect to `/tourist/dashboard`, reload browser to verify `/auth/me` session persistence, update `full_name` via `/profile`, verify `GET /admin/users` navigation stays blocked (`/unauthorized`), and click `Logout`.
-   - Provision a local admin with `.\.venv\Scripts\python.exe scripts\create_admin.py`, sign in via `/login`, confirm `/admin/dashboard` displays registered users table cleanly, then test Logout.
+2. Start frontend: `cd frontend && npm.cmd run dev` (binds strictly to `http://127.0.0.1:5173`)
+3. Open `http://127.0.0.1:5173` in Microsoft Edge:
+   - Check `/system-status` shows all 3 connectivity cards green with valid application name, version, environment, timestamp, database status, and PostGIS version.
+   - Sign in as Demo Tourist via `/login`, confirm redirect to `/tourist/dashboard`, reload browser (`F5`) to verify `/auth/me` session persistence, navigate to `/profile` and verify profile loads and updates `full_name` (`PATCH /users/me`), verify `/admin/dashboard` redirects to `/unauthorized`, and click `Logout`.
+   - Provision a local admin with `.\.venv\Scripts\python.exe scripts\create_admin.py` (if not already created), sign in via `/login`, confirm `/admin/dashboard` displays registered users table cleanly, reload, and test `Logout`.
 
 ## 4. Scope & Next Module Gate
 

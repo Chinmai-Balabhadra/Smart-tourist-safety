@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { fetchCurrentUser, logoutUser } from "../services/api";
+import { fetchCurrentUser, logoutUser, setUnauthorizedHandler } from "../services/api";
 
 const AuthContext = createContext(null);
 
@@ -7,16 +7,29 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
-  const refreshUser = useCallback(async () => {
-    setAuthLoading(true);
+  const refreshUser = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setAuthLoading(true);
+    }
     const res = await fetchCurrentUser();
     if (res.ok && res.data?.id) {
       setUser(res.data);
     } else {
       setUser(null);
     }
-    setAuthLoading(false);
+    if (!silent) {
+      setAuthLoading(false);
+    }
     return res;
+  }, []);
+
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+    });
+    return () => {
+      setUnauthorizedHandler(null);
+    };
   }, []);
 
   useEffect(() => {

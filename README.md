@@ -93,8 +93,9 @@ npm.cmd install
 npm.cmd run dev
 ```
 
-- Frontend URL: `http://localhost:5173` (use consistent origin matching `CORS_ORIGINS` for cookie + CSRF requests)
+- Frontend URL: `http://127.0.0.1:5173` (standardized to `127.0.0.1` to match `VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1` and `CORS_ORIGINS` so `SameSite=Lax` and `HttpOnly` cookies work consistently across ports)
 - Routes: `/`, `/register`, `/login`, `/tourist/dashboard`, `/admin/dashboard`, `/profile`, `/unauthorized`, `/system-status`
+- Frontend unit tests: `npm.cmd test`
 - Production build check: `npm.cmd run build`
 
 ---
@@ -104,6 +105,9 @@ npm.cmd run dev
 ```powershell
 cd backend
 .\.venv\Scripts\python.exe -m pytest -v
+
+cd ..\frontend
+npm.cmd test
 ```
 
 ---

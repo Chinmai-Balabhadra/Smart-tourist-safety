@@ -157,10 +157,22 @@ def test_csrf_cookie_and_untrusted_origin_rejected():
     )
     assert bad_register.status_code == 403
 
+    # Mismatched localhost origin rejected when standardized to 127.0.0.1
+    localhost_register = client.post(
+        "/api/v1/auth/register",
+        headers={"Origin": "http://localhost:5173"},
+        json={
+            "full_name": "Localhost Origin Attempt",
+            "email": "localhost_mismatch@example.com",
+            "password": "ValidPassword123!",
+        },
+    )
+    assert localhost_register.status_code == 403
+
     # Missing CSRF token rejected on CSRF-protected POST/PATCH
     bad_logout = client.post(
         "/api/v1/auth/logout",
-        headers={"Origin": "http://localhost:5173"},
+        headers={"Origin": "http://127.0.0.1:5173"},
     )
     assert bad_logout.status_code == 403
 
@@ -176,7 +188,7 @@ def test_protected_endpoints_fail_closed_when_unauthenticated():
     csrf_val = client.cookies.get(get_settings().csrf_cookie_name)
     patch_res = client.patch(
         "/api/v1/users/me",
-        headers={"Origin": "http://localhost:5173", "X-CSRF-Token": csrf_val},
+        headers={"Origin": "http://127.0.0.1:5173", "X-CSRF-Token": csrf_val},
         json={"full_name": "Unauthorized User"},
     )
     assert patch_res.status_code == 401

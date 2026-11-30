@@ -2,6 +2,12 @@ const API_BASE_URL = (
   import.meta.env?.VITE_API_BASE_URL || "http://127.0.0.1:8000/api/v1"
 ).replace(/\/+$/, "");
 
+let unauthorizedHandler = null;
+
+export function setUnauthorizedHandler(handler) {
+  unauthorizedHandler = typeof handler === "function" ? handler : null;
+}
+
 function getCookie(name) {
   const prefix = `${name}=`;
   const parts = document.cookie ? document.cookie.split(";") : [];
@@ -57,6 +63,15 @@ async function requestJson(path, options = {}) {
       data = await response.json();
     } catch {
       data = null;
+    }
+
+    if (
+      response.status === 401 &&
+      path !== "/auth/login" &&
+      path !== "/auth/register" &&
+      unauthorizedHandler
+    ) {
+      unauthorizedHandler();
     }
 
     return { ok: response.ok, status: response.status, data };

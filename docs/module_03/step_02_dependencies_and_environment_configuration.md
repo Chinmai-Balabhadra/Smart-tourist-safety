@@ -40,5 +40,5 @@ Added authentication settings to `backend/.env.example`, generated a strong cryp
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Session/JWT TTL | Bounded integer `1..1440` (default `30`) |
 | `AUTH_COOKIE_NAME` | `HttpOnly` JWT cookie name | Default `sts_access_token` |
 | `CSRF_COOKIE_NAME` | Double-submit CSRF cookie name | Default `sts_csrf_token` |
-| `AUTH_COOKIE_SECURE` | Cookie `Secure` attribute | `false` for HTTP `localhost` development |
+| `AUTH_COOKIE_SECURE` | Cookie `Secure` attribute | `false` for local HTTP (`127.0.0.1`) development |
 | `AUTH_COOKIE_SAMESITE` | Cookie `SameSite` policy | Default `lax` |

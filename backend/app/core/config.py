@@ -37,7 +37,7 @@ class Settings(BaseSettings):
     db_password: str = Field(default="", alias="DB_PASSWORD")
 
     cors_origins: str = Field(
-        default="http://localhost:5173,http://127.0.0.1:5173",
+        default="http://127.0.0.1:5173",
         alias="CORS_ORIGINS",
     )
 
@@ -101,7 +101,7 @@ class Settings(BaseSettings):
     def cors_origins_list(self) -> List[str]:
         raw = self.cors_origins.strip()
         if not raw:
-            return ["http://localhost:5173", "http://127.0.0.1:5173"]
+            return ["http://127.0.0.1:5173"]
         if raw.startswith("["):
             parsed = json.loads(raw)
             if isinstance(parsed, list):

@@ -4,7 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { extractErrorMessage, loginUser } from "../services/api";
 
 export default function LoginPage() {
-  const { user, authLoading, setUser } = useAuth();
+  const { user, authLoading, refreshUser } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -36,16 +36,25 @@ export default function LoginPage() {
 
     setSubmitting(true);
     const res = await loginUser({ email: trimmedEmail, password });
-    setSubmitting(false);
-
     if (res.ok && res.data?.id) {
-      setUser(res.data);
-      const target =
-        res.data.role === "admin" ? "/admin/dashboard" : "/tourist/dashboard";
-      navigate(target, { replace: true });
+      const sessionRes = await refreshUser({ silent: true });
+      setSubmitting(false);
+
+      if (sessionRes.ok && sessionRes.data?.id) {
+        const target =
+          sessionRes.data.role === "admin" ? "/admin/dashboard" : "/tourist/dashboard";
+        navigate(target, { replace: true });
+        return;
+      }
+
+      setError(
+        "Sign-in succeeded, but your browser did not store or send the session cookie. " +
+          "Ensure you access the portal at http://127.0.0.1:5173 with cookies enabled.",
+      );
       return;
     }
 
+    setSubmitting(false);
     setError(extractErrorMessage(res, "Invalid email or password."));
   };
 

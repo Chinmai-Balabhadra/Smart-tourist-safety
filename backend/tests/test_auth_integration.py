@@ -12,7 +12,7 @@ from app.models.auth_session import AuthenticationSession
 from app.models.user import User
 
 
-ORIGIN_HEADERS = {"Origin": "http://localhost:5173"}
+ORIGIN_HEADERS = {"Origin": "http://127.0.0.1:5173"}
 
 
 @pytest.fixture()
@@ -105,8 +105,14 @@ def test_tourist_registration_login_profile_and_logout_lifecycle(tracked_emails)
     assert settings.csrf_cookie_name in client.cookies
     set_cookie_headers = login_res.headers.get_list("set-cookie")
     auth_set_cookie = [h for h in set_cookie_headers if h.startswith(f"{settings.auth_cookie_name}=")]
+    csrf_set_cookie = [h for h in set_cookie_headers if h.startswith(f"{settings.csrf_cookie_name}=")]
     assert len(auth_set_cookie) == 1
+    assert len(csrf_set_cookie) == 1
     assert "httponly" in auth_set_cookie[0].lower()
+    assert "path=/" in auth_set_cookie[0].lower()
+    assert "samesite=lax" in auth_set_cookie[0].lower()
+    assert "path=/" in csrf_set_cookie[0].lower()
+    assert "samesite=lax" in csrf_set_cookie[0].lower()
 
     captured_jwt_cookie = client.cookies.get(settings.auth_cookie_name)
     csrf_token = client.cookies.get(settings.csrf_cookie_name)

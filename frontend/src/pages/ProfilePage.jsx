@@ -20,7 +20,9 @@ export default function ProfilePage() {
     setLoadError("");
     const res = await fetchOwnProfile();
     if (!res.ok) {
-      setLoadError(extractErrorMessage(res, "Unable to load profile details."));
+      if (res.status !== 401) {
+        setLoadError(extractErrorMessage(res, "Unable to load profile details."));
+      }
       setLoading(false);
       return;
     }
