@@ -1,19 +1,23 @@
 import { useCallback, useEffect, useState } from "react";
 
 import StatusCard from "../components/StatusCard";
-import { fetchBackendHealth, fetchDatabaseHealth } from "../services/api";
+import { API_BASE_URL, fetchBackendHealth, fetchDatabaseHealth } from "../services/api";
+import {
+  mapBackendHealthResponse,
+  mapDatabaseHealthResponse,
+} from "../utils/healthStatus";
 
 export default function SystemStatusPage() {
   const [backendStatus, setBackendStatus] = useState({
     badgeTone: "loading",
-    statusLabel: "Checking",
+    statusLabel: "Checking...",
     detail: "Checking FastAPI backend availability...",
     meta: "",
   });
 
   const [databaseStatus, setDatabaseStatus] = useState({
     badgeTone: "loading",
-    statusLabel: "Checking",
+    statusLabel: "Checking...",
     detail: "Checking PostgreSQL and PostGIS connectivity...",
     meta: "",
   });
@@ -25,51 +29,24 @@ export default function SystemStatusPage() {
     setChecking(true);
     setBackendStatus({
       badgeTone: "loading",
-      statusLabel: "Checking",
+      statusLabel: "Checking...",
       detail: "Checking FastAPI backend availability...",
       meta: "",
     });
     setDatabaseStatus({
       badgeTone: "loading",
-      statusLabel: "Checking",
+      statusLabel: "Checking...",
       detail: "Checking PostgreSQL and PostGIS connectivity...",
       meta: "",
     });
 
-    try {
-      const data = await fetchBackendHealth();
-      setBackendStatus({
-        badgeTone: "connected",
-        statusLabel: "Backend connected",
-        detail: `Service "${data.service}" responded normally (status: ${data.status}).`,
-        meta: `Environment: ${data.environment} | Checked at ${data.timestamp}`,
-      });
-    } catch (error) {
-      setBackendStatus({
-        badgeTone: "unavailable",
-        statusLabel: "Backend unavailable",
-        detail: error.message || "Unable to reach FastAPI health endpoint.",
-        meta: "Ensure FastAPI is running on port 8000.",
-      });
-    }
+    const [backendRes, dbRes] = await Promise.all([
+      fetchBackendHealth(),
+      fetchDatabaseHealth(),
+    ]);
 
-    try {
-      const dbData = await fetchDatabaseHealth();
-      setDatabaseStatus({
-        badgeTone: "connected",
-        statusLabel: "Database connected",
-        detail: `PostgreSQL connected (${dbData.database}). PostGIS ${dbData.postgis_version} active.`,
-        meta: `PostGIS full: ${dbData.postgis_full_version}`,
-      });
-    } catch (error) {
-      setDatabaseStatus({
-        badgeTone: "unavailable",
-        statusLabel: "Database unavailable",
-        detail: error.message || "Database or PostGIS health check failed.",
-        meta: "Ensure PostgreSQL 17 and FastAPI backend are running.",
-      });
-    }
-
+    setBackendStatus(mapBackendHealthResponse(backendRes, API_BASE_URL));
+    setDatabaseStatus(mapDatabaseHealthResponse(dbRes));
     setLastChecked(new Date().toLocaleTimeString());
     setChecking(false);
   }, []);
@@ -110,7 +87,11 @@ export default function SystemStatusPage() {
           statusLabel="Frontend ready"
           badgeTone="connected"
           detail="Vite + React + Tailwind CSS application loaded and responsive."
-          meta={lastChecked ? `Last checked: ${lastChecked}` : "Initial check running"}
+          meta={
+            lastChecked
+              ? `API Base: ${API_BASE_URL} | Last checked: ${lastChecked}`
+              : `API Base: ${API_BASE_URL} | Initial check running`
+          }
         />
 
         <StatusCard

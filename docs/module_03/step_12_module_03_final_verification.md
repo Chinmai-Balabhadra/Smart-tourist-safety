@@ -19,8 +19,9 @@
 |---|---|---|
 | `pip check` | `backend/.venv` dependency graph | Passed (`No broken requirements found.`) |
 | `alembic current` & `alembic check` | PostgreSQL `smart_tourist_safety` | Passed (`0002_add_auth_sessions (head)`, `No new upgrade operations detected.`) |
-| `pytest -v` | 23 backend unit, security & live DB integration tests | Passed (`23 passed, 1 warning in 2.53s`) |
-| `npm.cmd run build` | Vite production bundle (React + Router + Tailwind) | Passed (`58 modules transformed`, `0` errors) |
+| `pytest -v` | 24 backend unit, security & live DB integration tests | Passed (`24 passed, 1 warning in 2.50s`) |
+| `npm.cmd test` | Frontend `/health` & `/health/db` mapping regression tests | Passed (`3 passed, 0 failed`) |
+| `npm.cmd run build` | Vite production bundle (React + Router + Tailwind) | Passed (`59 modules transformed`, `0` errors) |
 | Secret & Storage Scan | `frontend/dist/assets/*.js` & `frontend/src/` | Passed (`0` secret or `localStorage`/`sessionStorage` matches) |
 | Live Uvicorn + Vite Probe | Health, PostGIS, CORS, CSRF, `/auth/me`, SPA routes | Passed (`200`/`401` as expected) |
 | Database Cleanliness | `users` & `authentication_sessions` counts | Clean (`0` residual test rows) |
@@ -31,7 +32,7 @@
 1. Start backend: `cd backend && .\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000`
 2. Start frontend: `cd frontend && npm.cmd run dev -- --host localhost --port 5173`
 3. Open `http://localhost:5173` in Microsoft Edge:
-   - Check `/system-status` shows all 3 connectivity cards green.
+   - Check `/system-status` shows all 3 connectivity cards green with valid application name, version, environment, timestamp, database status, and PostGIS version (retest after regression fix; stop/restart backend to verify unavailable & recovery cards).
    - Register a tourist account via `/register`, sign in via `/login`, confirm redirect to `/tourist/dashboard`, reload browser to verify `/auth/me` session persistence, update `full_name` via `/profile`, verify `GET /admin/users` navigation stays blocked (`/unauthorized`), and click `Logout`.
    - Provision a local admin with `.\.venv\Scripts\python.exe scripts\create_admin.py`, sign in via `/login`, confirm `/admin/dashboard` displays registered users table cleanly, then test Logout.
 

@@ -51,3 +51,28 @@ def test_health_db_reports_connected_when_mocked_ok():
     assert payload["database"] == "connected"
     assert payload["postgis_available"] is True
     assert payload["postgis_version"] == "3.6.2"
+
+
+def test_health_endpoints_expose_exact_contract_fields_for_frontend():
+    app_res = client.get("/api/v1/health")
+    assert app_res.status_code == 200
+    assert set(app_res.json().keys()) == {
+        "status",
+        "app_name",
+        "version",
+        "environment",
+        "timestamp",
+    }
+
+    with patch("app.routers.health.check_database_health", return_value=(True, True, "3.6.2")):
+        db_res = client.get("/api/v1/health/db")
+
+    assert db_res.status_code == 200
+    assert set(db_res.json().keys()) == {
+        "status",
+        "database",
+        "postgis_available",
+        "postgis_version",
+        "detail",
+        "timestamp",
+    }
