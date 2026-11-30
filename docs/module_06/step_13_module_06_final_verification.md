@@ -1,8 +1,10 @@
 # Step 6.13 — Module 6 Final Verification & Gate Summary
 
+**Module Status:** **COMPLETED WITH WARNINGS** (Approved for academic project purposes)
+
 ## 1. Environment & Migration State
 
-- Git branch: `main` (Module 5 baseline `68efa34`)
+- Git branch: `main` (verified implementation commit: `6e7767a`)
 - Alembic head: `0005_add_risk_assessments (head)` (`alembic check` -> `No new upgrade operations detected.`)
 - `pip check`: `No broken requirements found.`
 - Database baseline tables intact (`users`: `2`, `geofences`: `8`, `risk_assessments`: `0` after test cleanup).
@@ -17,20 +19,40 @@
   - Zero `localStorage`/`sessionStorage` references in `frontend/src/`.
   - `httpx` and `httpcore` loggers suppressed to `WARNING` in `backend/app/core/logging_config.py`.
 
-## 3. Live External Provider Verification Status
+## 3. Manual Browser Verification Results (Microsoft Edge)
+
+Recorded separately from automated tests on commit `6e7767a`:
+
+- **Live weather retrieval**: Verified live weather card rendering.
+- **Manali simulation mode**: Verified destination preset selection and coordinate loading.
+- **Geofence visualization**: Verified geofence zone display on the safety map.
+- **Moderate risk assessment & rule explanations**: Verified rule-based risk evaluation and deterministic rule breakdown display.
+- **Saved risk assessment history**: Verified persistence and display in tourist risk history.
+- **Facility category filters**:
+  - `All Facilities`: **8** listings displayed.
+  - `Hospitals`: **6** listings displayed.
+  - `Police Stations`: **2** listings displayed.
+- **Distance sorting & display**: Verified straight-line geodesic distance ordering and display.
+- **Cache reuse & labelling**: Verified cached response indicator/labelling on subsequent requests.
+- **OpenStreetMap source link**: Verified clickable OpenStreetMap attribution/element links.
+
+## 4. Known Limitations & Deferred Module 10 Checks
+
+1. **Intermittent Overpass provider connectivity**: Public Overpass mirrors remain intermittent from this network (`maps.mail.ru` occasionally times out at 15s or returns HTTP 504; `overpass-api.de` is blocked at TLS/TCP `WinError 10054`).
+2. **Possible duplicate Civil Hospital listings**: OpenStreetMap tags for the same physical hospital with slightly different names/nodes (e.g., Civil Hospital entries) may appear as separate listings under conservative exact-name deduplication.
+3. **Offline demonstration fallback UI verification**: Opt-in offline demonstration fallback (`Load Offline Demo Facilities (Not Live Data)` / `allow_demo_fallback=true`) was verified via unit tests; live browser UI confirmation when all mirrors are unreachable is deferred to Module 10.
+4. **Facility markers and Center Map functionality**: End-to-end visual confirmation of individual facility map pins and `Center Map` pan/zoom interactions in the browser is deferred to Module 10.
+5. **Total backend request duration versus frontend timeout**: Worst-case backend multi-endpoint fallback (`15s` primary + `0.8s` retry + `5s` fallback connect) is bounded within the `30s` frontend timeout, though slow upstream responses can still approach this window.
+6. **Remaining desktop and mobile browser verification**: Comprehensive desktop/mobile responsive checks (including Pixel 9 / narrow viewport layouts for `/tourist/safety` and `/admin/dashboard`) are deferred to Module 10.
+
+## 5. Live External Provider Verification Summary
 
 - **OpenWeatherMap Current Weather 2.5**: Verified live HTTP `200 OK` responses against public Indian coordinates (`Parliament House, Delhi` and `Manali`).
-- **Overpass API (Hospitals & Police)** — RESOLVED via `fix(module-06)` commit:
-  - **Root cause**: FOSSGIS public Overpass mirrors (`overpass-api.de`, `lz4`, `z`, `kumi.systems`, `private.coffee`) all blocked at TLS/TCP layer from this machine (ISP/CGNAT IP range) — `WinError 10054` or `ReadTimeout`. Not a code defect.
-  - **Working endpoint**: `maps.mail.ru/osm/tools/overpass/api/interpreter` (global India coverage, 8 rate-limit slots, HTTP 200 for bbox queries).
-  - **Real facility data confirmed via `FacilitiesService.search_nearby_facilities()`**:
-    - New Delhi (`28.6139, 77.2090`, 5 km bbox): `available=True`, `status=ok`, `total_count=20` (10 hospitals, 10 police) — e.g., `Guru Harkrishan Polyclinic Bangla Sahib` (1431.1 m), `General Williams Hospital` (1694.2 m), `Arvind Medicare` (2074.2 m).
-    - Manali (`32.2432, 77.1892`, 5 km bbox): `available=True`, `status=ok`, `total_count=8` (6 hospitals, 2 police) — e.g., `Manu Diagnostic Centre and Hospital` (201.0 m), `Mission Hospital` (206.1 m), `Lady Willingdon Hospital` (210.1 m), `Police Assistance` (280.0 m), `Police Station Manali` (751.9 m).
-  - **Code changes**: `build_overpass_query()` switched from `around:{radius_m}` to WGS84 bounding box; `search_nearby_facilities()` now iterates an ordered endpoint list (primary → fallbacks) and stops at first HTTP 200; `maps.mail.ru` configured as default primary; `overpass-api.de` retained as fallback for other environments.
-  - **Unit test** `test_overpass_query_builder_and_geodesic_distance` updated to assert bbox format and `around:` absence — passes.
-- **Browser Visual UI Check (`TouristSafetyPage.jsx` / `AdminDashboardPage.jsx`)**: Automated Chrome DevTools browser verification remains unavailable on host (`DevToolsActivePort` error); live interactive Edge UI check is **PENDING** manual confirmation or Module 10 end-to-end visual verification.
+- **Overpass API (Hospitals & Police)** — Resolved via `0c6a03b` and `6e7767a`:
+  - **Working endpoint**: `maps.mail.ru/osm/tools/overpass/api/interpreter` (WGS84 bounding-box query + circular `distance_m <= radius_m` filtering, with `overpass-api.de` retained as fallback).
+  - **Real facility data confirmed**: Manali (`available=True`, `8` items within `751.9 m`) and New Delhi (`available=True`, `10` hospitals within `3110.1 m` during hospital probe; `available=False` gracefully handled when upstream timed out or returned HTTP 504).
 
-## 4. Overpass Connectivity Fix — Code Summary
+## 6. Overpass Connectivity Fix — Code Summary
 
 | File | Change |
 |---|---|

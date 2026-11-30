@@ -2,7 +2,7 @@
 
 **Course:** CSE473 — Large Language Models and Agentic AI  
 **Project Type:** Individual B.Tech CSE Academic Proof of Concept  
-**Current Progress:** Module 6 — Weather, Emergency Facilities and Rule-Based Risk Assessment (Backend, Frontend, Alembic `0005_add_risk_assessments` & Unit/Integration/Live Weather Probes Complete; Browser Visual Check Pending User Confirmation)
+**Current Progress:** Module 6 — Weather, Emergency Facilities and Rule-Based Risk Assessment (**COMPLETED WITH WARNINGS**; Commit `6e7767a`, Alembic `0005_add_risk_assessments`, 52 Backend Tests + 19 Frontend Tests + Production Build Passing, Core Manual Browser Verification Passed; Deferred UI/Mobile Checks Tracked for Module 10)
 
 > **Academic Prototype Notice:** This application is a college-level academic proof of concept and is **not** a production emergency response system. It does **not** contact real police, ambulance, or government dispatch services. For real emergencies in India, dial **112**.
 
@@ -143,13 +143,14 @@ npm.cmd run dev
 
 ## Module 6 Weather, Emergency Facilities & Rule-Based Risk Workflow
 
-- **Backend Configuration (`backend/.env`):** Set `OPENWEATHER_API_KEY` (kept strictly server-side; never exposed in frontend code or logs) along with optional `WEATHER_CACHE_TTL_SECONDS` (default `600`), `OVERPASS_API_URL`, and `FACILITIES_CACHE_TTL_SECONDS` (default `1800`).
+- **Backend Configuration (`backend/.env`):** Set `OPENWEATHER_API_KEY` (kept strictly server-side; never exposed in frontend code or logs) along with optional `WEATHER_CACHE_TTL_SECONDS` (default `600`), `OVERPASS_API_URL` (default `https://maps.mail.ru/osm/tools/overpass/api/interpreter`), `OVERPASS_FALLBACK_URLS`, `OVERPASS_TIMEOUT_SECONDS` (default `15.0`), `FACILITIES_CACHE_TTL_SECONDS` (default `1800`), and `FACILITIES_DEMO_FALLBACK_ENABLED` (default `false`).
 - **Database Schema (`0005_add_risk_assessments`):** Adds `risk_assessments` storing explicitly triggered deterministic risk assessments (`Low`, `Moderate`, `High`, `Unknown`), triggered rule breakdowns, and simulation/live provenance without storing continuous location trails.
 - **Tourist Safety & Weather Portal (`/tourist/safety`):**
   1. Reuse active Module 4 session coordinates, explicitly capture live GPS (`Capture Live GPS`), select a `SIMULATION` Indian destination preset, or enter coordinates manually.
-  2. View current OpenWeatherMap conditions with freshness/staleness indicators and discover mapped hospitals/police stations via Overpass API with interactive Leaflet markers and approximate straight-line distances (`2 km` / `5 km` / `10 km`).
+  2. View current OpenWeatherMap conditions with freshness/staleness indicators and discover mapped hospitals/police stations via Overpass API with circular geodesic filtering, interactive Leaflet markers, and approximate straight-line distances (`2 km` / `5 km` / `10 km`), plus an opt-in, clearly labelled offline demonstration fallback when live Overpass mirrors are unreachable.
   3. Trigger `POST /api/v1/risk/assess` to evaluate deterministic weather + PostGIS geofence rules cleanly and persist results to personal history.
 - **Admin Safety Overview (`/admin/dashboard`):** Displays aggregated risk counts, recent snapshots (`DEMO` badged), and sanitized readiness indicators for OpenWeatherMap, Overpass API, and Nominatim.
+- **Module 6 Status (`COMPLETED WITH WARNINGS`):** Manual Edge verification passed for live weather, Manali simulation, geofence visualization, Moderate risk assessment + rule explanations, saved history, `All Facilities` (8), `Hospitals` (6), `Police Stations` (2), distance sorting, cache reuse/labelling, and OpenStreetMap links. Known limitations/deferred Module 10 checks: intermittent Overpass provider connectivity, possible duplicate Civil Hospital OSM listings, offline demo fallback UI verification, facility markers & `Center Map` visual check, backend-vs-frontend timeout margin under slow upstream conditions, and remaining desktop/mobile responsive browser checks.
 
 ---
 
