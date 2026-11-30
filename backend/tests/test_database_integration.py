@@ -135,6 +135,7 @@ def test_live_alembic_schema_and_users_table_consistency():
     inspector = inspect(engine)
     tables = set(inspector.get_table_names(schema="public"))
     assert "users" in tables
+    assert "authentication_sessions" in tables
     assert "alembic_version" in tables
 
     columns = {col["name"] for col in inspector.get_columns("users", schema="public")}
@@ -146,4 +147,17 @@ def test_live_alembic_schema_and_users_table_consistency():
         "role",
         "is_active",
         "created_at",
+        "updated_at",
+    }
+
+    session_columns = {
+        col["name"]
+        for col in inspector.get_columns("authentication_sessions", schema="public")
+    }
+    assert session_columns == {
+        "id",
+        "user_id",
+        "created_at",
+        "expires_at",
+        "revoked_at",
     }

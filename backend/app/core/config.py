@@ -9,6 +9,14 @@ from sqlalchemy.engine import URL
 
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
+KNOWN_PLACEHOLDER_SECRETS = {
+    "",
+    "secret",
+    "changeme",
+    "change_me",
+    "your-secret-key",
+    "replace_with_at_least_32_byte_cryptographic_random_secret",
+}
 
 
 class Settings(BaseSettings):
@@ -33,6 +41,16 @@ class Settings(BaseSettings):
         alias="CORS_ORIGINS",
     )
 
+    jwt_secret_key: str = Field(default="", alias="JWT_SECRET_KEY")
+    jwt_algorithm: str = Field(default="HS256", alias="JWT_ALGORITHM")
+    jwt_issuer: str = Field(default="smart-tourist-safety-api", alias="JWT_ISSUER")
+    jwt_audience: str = Field(default="smart-tourist-safety-web", alias="JWT_AUDIENCE")
+    access_token_expire_minutes: int = Field(default=30, alias="ACCESS_TOKEN_EXPIRE_MINUTES")
+    auth_cookie_name: str = Field(default="sts_access_token", alias="AUTH_COOKIE_NAME")
+    csrf_cookie_name: str = Field(default="sts_csrf_token", alias="CSRF_COOKIE_NAME")
+    auth_cookie_secure: bool = Field(default=False, alias="AUTH_COOKIE_SECURE")
+    auth_cookie_samesite: str = Field(default="lax", alias="AUTH_COOKIE_SAMESITE")
+
     model_config = SettingsConfigDict(
         env_file=str(BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
@@ -46,6 +64,38 @@ class Settings(BaseSettings):
         if not 1 <= value <= 65535:
             raise ValueError("DB_PORT must be between 1 and 65535")
         return value
+
+    @field_validator("jwt_secret_key")
+    @classmethod
+    def validate_jwt_secret_key(cls, value: str) -> str:
+        stripped = value.strip()
+        if stripped.lower() in KNOWN_PLACEHOLDER_SECRETS or "replace_with" in stripped.lower():
+            raise ValueError("JWT_SECRET_KEY must be set to a strong non-placeholder secret")
+        if len(stripped) < 32:
+            raise ValueError("JWT_SECRET_KEY must be at least 32 characters (256 bits)")
+        return stripped
+
+    @field_validator("jwt_algorithm")
+    @classmethod
+    def validate_jwt_algorithm(cls, value: str) -> str:
+        if value != "HS256":
+            raise ValueError("JWT_ALGORITHM must be HS256")
+        return value
+
+    @field_validator("access_token_expire_minutes")
+    @classmethod
+    def validate_expire_minutes(cls, value: int) -> int:
+        if not 1 <= value <= 1440:
+            raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES must be between 1 and 1440")
+        return value
+
+    @field_validator("auth_cookie_samesite")
+    @classmethod
+    def validate_samesite(cls, value: str) -> str:
+        lowered = value.strip().lower()
+        if lowered not in {"lax", "strict", "none"}:
+            raise ValueError("AUTH_COOKIE_SAMESITE must be lax, strict, or none")
+        return lowered
 
     @property
     def cors_origins_list(self) -> List[str]:

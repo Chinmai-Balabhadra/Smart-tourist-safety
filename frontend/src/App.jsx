@@ -1,9 +1,59 @@
-import HomePage from "./pages/HomePage";
+import { BrowserRouter, Route, Routes } from "react-router-dom";
+
+import Navbar from "./components/Navbar";
+import ProtectedRoute from "./components/ProtectedRoute";
+import RoleProtectedRoute from "./components/RoleProtectedRoute";
+import { AuthProvider } from "./context/AuthContext";
+import AdminDashboardPage from "./pages/AdminDashboardPage";
+import LandingPage from "./pages/LandingPage";
+import LoginPage from "./pages/LoginPage";
+import NotFoundPage from "./pages/NotFoundPage";
+import ProfilePage from "./pages/ProfilePage";
+import RegisterPage from "./pages/RegisterPage";
+import SystemStatusPage from "./pages/SystemStatusPage";
+import TouristDashboardPage from "./pages/TouristDashboardPage";
+import UnauthorizedPage from "./pages/UnauthorizedPage";
 
 export default function App() {
   return (
-    <div className="min-h-screen bg-slate-50">
-      <HomePage />
-    </div>
+    <BrowserRouter>
+      <AuthProvider>
+        <div className="min-h-screen bg-slate-50 text-slate-900">
+          <Navbar />
+          <Routes>
+            <Route path="/" element={<LandingPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route
+              path="/tourist/dashboard"
+              element={
+                <RoleProtectedRoute allowedRoles={["tourist"]}>
+                  <TouristDashboardPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/dashboard"
+              element={
+                <RoleProtectedRoute allowedRoles={["admin"]}>
+                  <AdminDashboardPage />
+                </RoleProtectedRoute>
+              }
+            />
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute>
+                  <ProfilePage />
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/unauthorized" element={<UnauthorizedPage />} />
+            <Route path="/system-status" element={<SystemStatusPage />} />
+            <Route path="*" element={<NotFoundPage />} />
+          </Routes>
+        </div>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }
