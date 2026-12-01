@@ -4,6 +4,8 @@ import {
   filterFacilitiesByCategory,
   formatDistanceM,
 } from "../utils/safety";
+import { HeartPulseIcon, RefreshIcon } from "./Icons";
+import { StatusPill, SurfaceCard } from "./ui/Primitives";
 
 export default function FacilitiesPanel({
   facilitiesResponse,
@@ -26,17 +28,17 @@ export default function FacilitiesPanel({
   );
 
   return (
-    <section
-      aria-labelledby="facilities-panel-heading"
-      className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-    >
+    <SurfaceCard>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h2 id="facilities-panel-heading" className="text-lg font-semibold text-slate-900">
-            Nearby Emergency Facilities (Hospitals &amp; Police Stations)
-          </h2>
-          <p className="mt-1 text-xs text-slate-600">
-            Sourced from OpenStreetMap Overpass API. Straight-line distances are approximate only.
+          <div className="flex items-center gap-2">
+            <HeartPulseIcon className="h-5 w-5 text-[#124C46]" />
+            <h2 className="text-base font-bold text-[#172B2A]">
+              Hospitals &amp; Police Stations
+            </h2>
+          </div>
+          <p className="mt-1 text-xs text-[#64748B]">
+            Mapped via OpenStreetMap. Straight-line distances are approximate.
           </p>
         </div>
 
@@ -44,24 +46,25 @@ export default function FacilitiesPanel({
           type="button"
           onClick={onRefresh}
           disabled={!hasCoordinates || loading}
-          className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5] disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {loading ? "Searching..." : "Refresh Facilities"}
+          <RefreshIcon className="h-3.5 w-3.5 text-[#64748B]" />
+          {loading ? "Searching..." : "Refresh"}
         </button>
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-700">Category:</span>
+      {/* Filters & Search Radius */}
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F7F8F5] p-3">
+        <div className="flex flex-wrap items-center gap-1.5">
           {FACILITY_CATEGORY_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               type="button"
               onClick={() => onCategoryChange(opt.value)}
-              className={`rounded-md px-2.5 py-1 text-xs font-semibold transition ${
+              className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
                 category === opt.value
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                  ? "bg-[#124C46] text-white"
+                  : "bg-white text-[#64748B] border border-[#E2E8E5] hover:text-[#172B2A]"
               }`}
             >
               {opt.label}
@@ -69,12 +72,12 @@ export default function FacilitiesPanel({
           ))}
         </div>
 
-        <label className="flex items-center gap-2 text-xs font-semibold text-slate-700">
-          Search Radius:
+        <label className="flex items-center gap-2 text-xs font-semibold text-[#64748B]">
+          Radius
           <select
             value={radiusM}
             onChange={(e) => onRadiusChange(Number(e.target.value))}
-            className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
+            className="rounded-lg border border-[#E2E8E5] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#172B2A]"
           >
             {FACILITY_RADIUS_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -86,8 +89,8 @@ export default function FacilitiesPanel({
       </div>
 
       {!hasCoordinates && (
-        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-          Select coordinates above to discover mapped hospitals and police stations within{" "}
+        <div className="mt-4 rounded-xl bg-[#F7F8F5] p-4 text-xs text-[#64748B]">
+          Select a location above to discover hospitals and police stations within{" "}
           {(radiusM / 1000).toFixed(0)} km.
         </div>
       )}
@@ -95,14 +98,14 @@ export default function FacilitiesPanel({
       {error && (
         <div
           role="alert"
-          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900"
+          className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-[#C62838]"
         >
           <span>{error}</span>
           <button
             type="button"
             onClick={onRefresh}
             disabled={loading}
-            className="rounded-md bg-rose-700 px-3 py-1 text-xs font-semibold text-white hover:bg-rose-800"
+            className="rounded-lg bg-[#C62838] px-3 py-1 text-xs font-semibold text-white hover:bg-[#A51E2C]"
           >
             Retry
           </button>
@@ -110,103 +113,88 @@ export default function FacilitiesPanel({
       )}
 
       {hasCoordinates && loading && !facilitiesResponse && (
-        <div className="mt-4 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
-          Querying OpenStreetMap Overpass API for nearby hospitals and police stations...
+        <div className="mt-4 rounded-xl bg-[#E6EEE9]/50 p-4 text-xs font-medium text-[#124C46]">
+          Searching OpenStreetMap for nearby hospitals and police stations...
         </div>
       )}
 
       {facilitiesResponse && !facilitiesResponse.available && (
         <div
           role="status"
-          className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"
+          className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-[#172B2A]"
         >
-          <p className="font-semibold">Facility lookup temporarily unavailable</p>
-          <p className="mt-1 text-xs">
+          <p className="font-semibold">Live facility lookup is currently unavailable</p>
+          <p className="text-[#64748B]">
             {facilitiesResponse.detail ||
-              "Overpass API did not respond cleanly. You can still submit an SOS alert independently."}
+              "OpenStreetMap Overpass API could not be reached. Please try again or view demonstration fallback facilities."}
           </p>
-          {onLoadDemoFallback && (
+          <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={onLoadDemoFallback}
-              disabled={loading}
-              className="mt-3 rounded-md border border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-950 hover:bg-amber-100 disabled:opacity-60"
+              onClick={onRefresh}
+              className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-amber-100"
             >
-              Load Offline Demo Facilities (Not Live Data)
+              Retry Live Lookup
             </button>
-          )}
+            {onLoadDemoFallback && (
+              <button
+                type="button"
+                onClick={onLoadDemoFallback}
+                className="rounded-lg bg-[#D97706] px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700"
+              >
+                Show Demo Fallback
+              </button>
+            )}
+          </div>
         </div>
       )}
 
       {facilitiesResponse && facilitiesResponse.available && (
         <div className="mt-4 space-y-3">
           {isDemoFallback && (
-            <div
-              role="status"
-              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-950"
-            >
-              <span className="font-semibold">Offline Demonstration Data (Not Live):</span>{" "}
-              {facilitiesResponse.detail ||
-                "Live Overpass API is currently unreachable. Showing clearly labelled offline demonstration facilities for academic POC continuity."}
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-[#D97706]">
+              <strong>Demonstration Fallback:</strong> Showing synthetic emergency facility data
+              because live OpenStreetMap Overpass data was unavailable.
             </div>
-          )}
-
-          {facilitiesResponse.distance_notice && (
-            <p className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-600">
-              {facilitiesResponse.distance_notice}
-            </p>
           )}
 
           {visibleItems.length === 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-700">
-              No mapped {category === "all" ? "hospital or police facilities" : category} found in
-              OpenStreetMap within {(radiusM / 1000).toFixed(0)} km of this point. Try expanding the
-              search radius to 10 km.
+            <div className="rounded-xl bg-[#F7F8F5] p-6 text-center text-xs text-[#64748B]">
+              No {category === "all" ? "hospitals or police stations" : category.replace("_", " ")} found
+              within {(radiusM / 1000).toFixed(0)} km. Try increasing the search radius.
             </div>
           ) : (
-            <ul className="divide-y divide-slate-200 rounded-lg border border-slate-200">
-              {visibleItems.map((facility) => {
+            <ul className="divide-y divide-[#E2E8E5]">
+              {visibleItems.map((facility, idx) => {
                 const isHospital = facility.category === "hospital";
                 return (
                   <li
-                    key={`${facility.osm_type}-${facility.osm_id}`}
-                    className="flex flex-col gap-2 p-3.5 sm:flex-row sm:items-start sm:justify-between"
+                    key={`${facility.source_id || facility.name}-${idx}`}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3"
                   >
-                    <div className="space-y-1">
+                    <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`rounded-full px-2 py-0.5 text-[11px] font-bold uppercase ${
-                            isHospital
-                              ? "bg-red-100 text-red-900"
-                              : "bg-blue-100 text-blue-900"
-                          }`}
-                        >
-                          {isHospital ? "Hospital" : "Police"}
-                        </span>
-                        <h3 className="text-sm font-semibold text-slate-900">{facility.name}</h3>
-                        <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
-                          Approx. {formatDistanceM(facility.distance_m)}
-                        </span>
+                        <StatusPill tone={isHospital ? "emergency" : "primary"}>
+                          {isHospital ? "Hospital" : "Police Station"}
+                        </StatusPill>
+                        <p className="truncate text-sm font-semibold text-[#172B2A]">
+                          {facility.name}
+                        </p>
+                        {facility.is_demo && <StatusPill tone="warning">Demo</StatusPill>}
                       </div>
-
-                      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-                        {facility.address && <span>Address: {facility.address}</span>}
-                        {facility.phone && <span>Phone: {facility.phone}</span>}
-                        {facility.opening_hours && <span>Hours: {facility.opening_hours}</span>}
-                        {facility.emergency_tag && (
-                          <span>Emergency tag: {facility.emergency_tag}</span>
-                        )}
-                      </div>
+                      <p className="mt-1 text-xs text-[#64748B]">
+                        Approx. {formatDistanceM(facility.distance_m)} away
+                      </p>
                     </div>
 
-                    <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-2">
                       {onFocusFacility && (
                         <button
                           type="button"
                           onClick={() => onFocusFacility(facility)}
-                          className="rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                          className="rounded-lg border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-[#E6EEE9]"
                         >
-                          Center Map
+                          View on map
                         </button>
                       )}
                       {facility.osm_url && (
@@ -214,7 +202,7 @@ export default function FacilitiesPanel({
                           href={facility.osm_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="rounded-md bg-slate-900 px-2.5 py-1 text-xs font-semibold text-white hover:bg-slate-800"
+                          className="rounded-lg border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#124C46] hover:bg-[#F7F8F5]"
                         >
                           OpenStreetMap
                         </a>
@@ -225,17 +213,8 @@ export default function FacilitiesPanel({
               })}
             </ul>
           )}
-
-          <p className="text-xs text-slate-500">
-            {facilitiesResponse.attribution || "OpenStreetMap contributors via Overpass API"} &bull;{" "}
-            {isDemoFallback
-              ? "Offline demonstration fallback dataset (not live data)"
-              : facilitiesResponse.cached
-                ? "Served from cache"
-                : "Fresh Overpass query"}
-          </p>
         </div>
       )}
-    </section>
+    </SurfaceCard>
   );
 }

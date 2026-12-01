@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Link } from "react-router-dom";
-import AssistantStatus from "../components/AssistantStatus";
 import ChatInput from "../components/ChatInput";
 import ChatMessage from "../components/ChatMessage";
+import { ChevronDownIcon, MapPinIcon, RefreshIcon, SparklesIcon } from "../components/Icons";
+import { StatusPill, SurfaceCard } from "../components/ui/Primitives";
 import { useLocationContext } from "../context/LocationContext";
 import {
   extractErrorMessage,
@@ -11,14 +11,17 @@ import {
   sendAgentChat,
   sendAssistantChat,
 } from "../services/api";
-import {
-  AGENT_STARTER_QUESTIONS,
-  ASSISTANT_MODES,
-  buildBoundedHistory,
-  STARTER_SAFETY_QUESTIONS,
-  validateChatQuestion,
-} from "../utils/assistant";
+import { buildBoundedHistory, validateChatQuestion } from "../utils/assistant";
 import { DEMO_DESTINATIONS } from "../utils/geolocation";
+
+const SUGGESTED_QUESTIONS = [
+  "What safety precautions should I take here?",
+  "Find hospitals near my location.",
+  "What should I do during a landslide?",
+  "Check the weather and safety conditions.",
+  "What should I do during an emergency?",
+  "What is the status of my incident report?",
+];
 
 const WELCOME_MESSAGE = {
   id: "welcome",
@@ -26,16 +29,17 @@ const WELCOME_MESSAGE = {
   isWelcome: true,
   status: "ok",
   content:
-    "Hello! Choose **Knowledge Assistant (Module 7 RAG)** for document-grounded disaster & first-aid Q&A, or **Agentic Assistant (Module 8 Multi-Agent)** to coordinate Safety, Knowledge, and Incident Support agents using read-only weather, geofence, risk, facility, and incident tools.",
+    "Hello! I am your **Smart Tourist Safety Assistant**. Ask me about local weather and safety conditions, nearby hospitals or police stations, disaster preparedness, or your submitted reports.",
   disclaimer:
-    "Academic Prototype Notice: Informational guidance only — not a substitute for professional medical advice or official emergency responders. For real emergencies in India, dial 112.",
+    "Academic Prototype: Informational guidance only. For real emergencies in India, dial 112.",
 };
 
 export default function TouristAssistantPage() {
-  const [mode, setMode] = useState("rag");
+  const [mode, setMode] = useState("agent");
   const [statusData, setStatusData] = useState(null);
   const [agentStatusData, setAgentStatusData] = useState(null);
-  const [statusLoading, setStatusLoading] = useState(true);
+  const [demoPickerOpen, setDemoPickerOpen] = useState(false);
+
   const {
     locationCtx,
     gpsLoading,
@@ -44,6 +48,7 @@ export default function TouristAssistantPage() {
     requestConsentedGps,
     clearLocation,
   } = useLocationContext();
+
   const [messages, setMessages] = useState([WELCOME_MESSAGE]);
   const [inputValue, setInputValue] = useState("");
   const [validationError, setValidationError] = useState("");
@@ -57,7 +62,6 @@ export default function TouristAssistantPage() {
       if (!active) return;
       if (ragRes.ok && ragRes.data) setStatusData(ragRes.data);
       if (agRes.ok && agRes.data) setAgentStatusData(agRes.data);
-      setStatusLoading(false);
     });
     return () => {
       active = false;
@@ -67,14 +71,6 @@ export default function TouristAssistantPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, sending]);
-
-  const handleSelectSimulation = (dest) => {
-    selectSimulationPreset(dest, "insideCircle");
-  };
-
-  const handleCaptureBrowserGps = () => {
-    requestConsentedGps();
-  };
 
   const handleSubmitQuestion = async (overrideQuestion) => {
     if (inFlightRef.current) return;
@@ -134,7 +130,7 @@ export default function TouristAssistantPage() {
       } else {
         const errMsg = extractErrorMessage(
           res,
-          "Could not reach the Multi-Agent Safety Assistant. Please try again.",
+          "Could not reach the Safety Assistant. Please try again.",
         );
         setMessages((prev) => [
           ...prev,
@@ -178,7 +174,7 @@ export default function TouristAssistantPage() {
       } else {
         const errMsg = extractErrorMessage(
           res,
-          "Could not reach the AI Safety Assistant. Please try again.",
+          "Could not reach the Safety Assistant. Please try again.",
         );
         setMessages((prev) => [
           ...prev,
@@ -205,208 +201,181 @@ export default function TouristAssistantPage() {
     setValidationError("");
   };
 
-  const starterList = mode === "agent" ? AGENT_STARTER_QUESTIONS : STARTER_SAFETY_QUESTIONS;
+  const isServiceReady =
+    mode === "agent"
+      ? agentStatusData?.available !== false
+      : statusData?.available !== false;
 
   return (
-    <main className="mx-auto max-w-5xl space-y-5 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-start justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div>
-          <span className="inline-flex rounded-full bg-teal-50 px-3 py-1 text-xs font-semibold text-teal-800 ring-1 ring-inset ring-teal-600/20">
-            {mode === "agent"
-              ? "Module 8 — LangGraph ReAct Multi-Agent System"
-              : "Module 7 — Gemini AI + FAISS RAG Assistant"}
-          </span>
-          <h1 className="mt-2 text-2xl font-bold text-slate-900">
-            Tourist Safety AI Assistant
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            {mode === "agent"
-              ? "Supervisor coordinates Safety, Knowledge, and Incident Support agents with read-only tools. Independent of SOS emergency reporting."
-              : "Grounded answers with source citations from verified Indian disaster preparedness, weather advisory, and first-aid documents."}
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to="/tourist/safety"
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Safety &amp; Weather
-          </Link>
-          <button
-            type="button"
-            onClick={handleClearConversation}
-            disabled={sending || messages.length <= 1}
-            className="rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            Clear Conversation
-          </button>
-        </div>
-      </header>
-
-      <section
-        aria-label="Assistant Mode Selector"
-        className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-      >
-        <div className="flex flex-wrap gap-2">
-          {ASSISTANT_MODES.map((m) => (
-            <button
-              key={m.value}
-              type="button"
-              disabled={sending}
-              onClick={() => setMode(m.value)}
-              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                mode === m.value
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-
-        {mode === "agent" && agentStatusData && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span
-              className={`rounded-full px-2.5 py-0.5 font-semibold ${
-                agentStatusData.langgraph_ready && agentStatusData.gemini_configured
-                  ? "bg-emerald-50 text-emerald-800"
-                  : "bg-amber-50 text-amber-800"
-              }`}
-            >
-              Agents: {agentStatusData.langgraph_ready ? "LangGraph Ready" : "Unavailable"}
-            </span>
-            <span className="text-slate-500">
-              Max {agentStatusData.limits?.max_tool_calls ?? 6} tools/req
-            </span>
-          </div>
-        )}
-      </section>
-
-      <AssistantStatus statusData={statusData} loading={statusLoading} />
-
-      {mode === "agent" && (
-        <section
-          aria-label="Authorized Location Context"
-          className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                Authorized Location Context (For Weather, Geofence, Risk &amp; Facilities Tools)
-              </p>
-              <p className="mt-1 text-xs text-slate-700">
-                {locationCtx ? (
-                  <>
-                    <span className="font-semibold">{locationCtx.destination_label}</span>{" "}
-                    <span
-                      className={`ml-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                        locationCtx.is_demo
-                          ? "bg-amber-100 text-amber-900"
-                          : "bg-emerald-100 text-emerald-900"
-                      }`}
-                    >
-                      {locationCtx.is_demo ? "SIMULATION" : "CONSENTED LIVE GPS"}
-                    </span>
-                  </>
-                ) : (
-                  "No location selected (tools will ask for a simulation preset or consented GPS when needed)."
-                )}
-              </p>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {DEMO_DESTINATIONS.slice(0, 3).map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => handleSelectSimulation(d)}
-                  className="rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100"
-                >
-                  Sim: {d.label.split(",")[0]}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={gpsLoading}
-                onClick={handleCaptureBrowserGps}
-                className="rounded-md bg-teal-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-              >
-                {gpsLoading ? "Locating..." : "Use Live GPS"}
-              </button>
-              {locationCtx && (
+    <div className="space-y-4">
+      {/* Compact Context & Mode Bar */}
+      <SurfaceCard padding="p-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <MapPinIcon className="h-4 w-4 text-[#124C46]" />
+            {locationCtx ? (
+              <>
+                <span className="text-xs font-semibold text-[#172B2A]">
+                  {locationCtx.destination_label}
+                </span>
+                <StatusPill tone={locationCtx.is_demo ? "warning" : "success"}>
+                  {locationCtx.is_demo ? "Simulated" : "Live GPS"}
+                </StatusPill>
                 <button
                   type="button"
                   onClick={clearLocation}
-                  className="rounded-md border border-slate-300 px-2.5 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                  className="text-xs font-medium text-[#64748B] hover:text-[#172B2A]"
                 >
-                  Clear Location
+                  Clear
                 </button>
-              )}
-            </div>
+              </>
+            ) : (
+              <span className="text-xs text-[#64748B]">
+                No location attached — share location for local weather &amp; nearby help answers
+              </span>
+            )}
+            {gpsError && <span className="text-xs text-[#C62838]">{gpsError}</span>}
           </div>
-          {gpsError && <p className="mt-2 text-xs text-rose-700">{gpsError}</p>}
-        </section>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={requestConsentedGps}
+              disabled={gpsLoading}
+              className="rounded-xl bg-[#E6EEE9] px-3 py-1.5 text-xs font-semibold text-[#124C46] hover:bg-[#d5e5dc] disabled:opacity-60"
+            >
+              {gpsLoading ? "Locating..." : "Use Current Location"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setDemoPickerOpen((v) => !v)}
+              className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
+            >
+              Demo Location
+              <ChevronDownIcon
+                className={`h-3.5 w-3.5 text-[#64748B] transition-transform ${
+                  demoPickerOpen ? "rotate-180" : ""
+                }`}
+              />
+            </button>
+
+            <div className="inline-flex rounded-xl bg-[#F7F8F5] p-0.5 border border-[#E2E8E5]">
+              <button
+                type="button"
+                onClick={() => setMode("agent")}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  mode === "agent"
+                    ? "bg-white text-[#124C46] shadow-sm"
+                    : "text-[#64748B] hover:text-[#172B2A]"
+                }`}
+              >
+                Smart Assistant
+              </button>
+              <button
+                type="button"
+                onClick={() => setMode("rag")}
+                className={`rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
+                  mode === "rag"
+                    ? "bg-white text-[#124C46] shadow-sm"
+                    : "text-[#64748B] hover:text-[#172B2A]"
+                }`}
+              >
+                Safety Guides Only
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleClearConversation}
+              disabled={sending || messages.length <= 1}
+              aria-label="Reset conversation"
+              className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#64748B] hover:text-[#172B2A] disabled:opacity-40"
+            >
+              <RefreshIcon className="h-3.5 w-3.5" />
+              New Chat
+            </button>
+          </div>
+        </div>
+
+        {demoPickerOpen && (
+          <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E2E8E5] pt-3">
+            {DEMO_DESTINATIONS.map((dest) => (
+              <button
+                key={dest.id}
+                type="button"
+                onClick={() => {
+                  selectSimulationPreset(dest, "insideCircle");
+                  setDemoPickerOpen(false);
+                }}
+                className="rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-[#E6EEE9]"
+              >
+                {dest.label.replace(" (Demo)", "")}
+              </button>
+            ))}
+          </div>
+        )}
+      </SurfaceCard>
+
+      {!isServiceReady && (
+        <div
+          role="status"
+          className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-[#D97706]"
+        >
+          The AI assistant service is currently unavailable. For real emergencies in India, dial{" "}
+          <strong>112</strong>.
+        </div>
       )}
 
-      <section
-        aria-label="Starter safety questions"
-        className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
-      >
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          {mode === "agent" ? "Multi-Agent Demonstration Prompts" : "Starter Safety Questions"}
-        </p>
-        <div className="mt-2.5 flex flex-wrap gap-2">
-          {starterList.map((q) => (
-            <button
-              key={q}
-              type="button"
-              disabled={sending}
-              onClick={() => handleSubmitQuestion(q)}
-              className="rounded-full border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:border-teal-600 hover:bg-teal-50 hover:text-teal-900 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {q}
-            </button>
-          ))}
-        </div>
-      </section>
+      {/* Conversational Chat Area */}
+      <SurfaceCard padding="p-0 overflow-hidden">
+        <div className="flex h-[460px] flex-col justify-between sm:h-[540px]">
+          <div className="flex-1 space-y-4 overflow-y-auto bg-[#F7F8F5]/50 p-4 sm:p-6">
+            {messages.map((msg) => (
+              <ChatMessage
+                key={msg.id}
+                message={msg}
+                onRetry={(q) => handleSubmitQuestion(q)}
+              />
+            ))}
 
-      <section
-        aria-label="Conversation"
-        className="flex flex-col rounded-2xl border border-slate-200 bg-slate-50 shadow-sm"
-      >
-        <div className="max-h-[34rem] space-y-4 overflow-y-auto p-4 sm:p-6">
-          {messages.map((msg) => (
-            <ChatMessage
-              key={msg.id}
-              message={msg}
-              onRetry={(q) => handleSubmitQuestion(q)}
-            />
-          ))}
-
-          {sending && (
-            <div className="flex justify-start">
-              <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-xs font-medium text-slate-600 shadow-sm">
-                {mode === "agent"
-                  ? "Coordinating Supervisor & specialized agents..."
-                  : "Retrieving authoritative safety excerpts and generating grounded response..."}
+            {sending && (
+              <div className="flex justify-start">
+                <div className="inline-flex items-center gap-2 rounded-2xl border border-[#E2E8E5] bg-white px-4 py-3 text-xs font-medium text-[#64748B]">
+                  <SparklesIcon className="h-4 w-4 animate-pulse text-[#124C46]" />
+                  Checking safety information...
+                </div>
               </div>
-            </div>
-          )}
-          <div ref={messagesEndRef} />
-        </div>
+            )}
+            <div ref={messagesEndRef} />
+          </div>
 
-        <div className="rounded-b-2xl border-t border-slate-200 bg-white p-4 sm:p-5">
-          <ChatInput
-            value={inputValue}
-            onChange={setInputValue}
-            onSubmit={() => handleSubmitQuestion()}
-            loading={sending}
-            validationError={validationError}
-          />
+          {/* Suggested Questions & Input */}
+          <div className="border-t border-[#E2E8E5] bg-white p-4">
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {SUGGESTED_QUESTIONS.map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  disabled={sending}
+                  onClick={() => handleSubmitQuestion(q)}
+                  className="rounded-full border border-[#E2E8E5] bg-[#F7F8F5] px-3 py-1 text-xs font-medium text-[#172B2A] transition hover:border-[#124C46] hover:bg-[#E6EEE9] disabled:opacity-50"
+                >
+                  {q}
+                </button>
+              ))}
+            </div>
+
+            <ChatInput
+              value={inputValue}
+              onChange={setInputValue}
+              onSubmit={() => handleSubmitQuestion()}
+              loading={sending}
+              validationError={validationError}
+            />
+          </div>
         </div>
-      </section>
-    </main>
+      </SurfaceCard>
+    </div>
   );
 }

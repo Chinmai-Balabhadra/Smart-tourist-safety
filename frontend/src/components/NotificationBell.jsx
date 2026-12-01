@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useNotifications } from "../context/NotificationContext";
+import { BellIcon } from "./Icons";
 
 const SEVERITY_BADGE = {
-  critical: "bg-rose-100 text-rose-900 border-rose-300",
-  warning: "bg-amber-100 text-amber-900 border-amber-300",
-  info: "bg-sky-100 text-sky-900 border-sky-300",
+  critical: "bg-rose-50 text-[#C62838] border-rose-200",
+  warning: "bg-amber-50 text-[#D97706] border-amber-200",
+  info: "bg-[#E6EEE9] text-[#124C46] border-[#C5DAD0]",
 };
 
 function getTargetRoute(notif, role) {
@@ -21,10 +22,15 @@ function getTargetRoute(notif, role) {
   return role === "admin" ? "/admin/dashboard" : "/tourist/dashboard";
 }
 
+function cleanNotificationTitle(title, isDemo) {
+  const raw = String(title || "").replace(/^(\[DEMO\]\s*)+/i, "").trim();
+  return isDemo ? `${raw}` : raw;
+}
+
 export default function NotificationBell() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { notifications, unreadCount, wsStatus, markRead, markAllRead } = useNotifications();
+  const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
 
@@ -47,6 +53,9 @@ export default function NotificationBell() {
 
   if (!user) return null;
 
+  const notificationsPagePath =
+    user.role === "admin" ? "/admin/notifications" : "/tourist/notifications";
+
   const handleOpenItem = async (notif) => {
     if (!notif.is_read) {
       await markRead(notif.id);
@@ -63,26 +72,13 @@ export default function NotificationBell() {
         aria-label={`Notifications (${unreadCount} unread)`}
         aria-expanded={open}
         aria-haspopup="true"
-        className="relative inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-200 transition hover:bg-slate-700 hover:text-white focus:outline-none focus:ring-2 focus:ring-teal-500"
+        className="relative inline-flex h-10 w-10 items-center justify-center rounded-xl border border-[#E2E8E5] bg-white text-[#172B2A] transition hover:bg-[#F7F8F5]"
       >
-        <svg
-          className="h-5 w-5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          aria-hidden="true"
-        >
-          <path
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            d="M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"
-          />
-        </svg>
+        <BellIcon className="h-5 w-5" />
         {unreadCount > 0 && (
           <span
             data-testid="notification-unread-badge"
-            className="absolute -top-1 -right-1 inline-flex min-w-[1.25rem] items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
+            className="absolute -top-1 -right-1 inline-flex min-w-[1.2rem] items-center justify-center rounded-full bg-[#C62838] px-1.5 py-0.5 text-[10px] font-bold leading-none text-white"
           >
             {unreadCount > 99 ? "99+" : unreadCount}
           </span>
@@ -93,92 +89,78 @@ export default function NotificationBell() {
         <div
           role="dialog"
           aria-label="Notification Center"
-          className="fixed inset-x-3 top-16 z-50 rounded-xl border border-slate-200 bg-white text-slate-900 shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-96"
+          className="fixed inset-x-3 top-16 z-[950] rounded-2xl border border-[#E2E8E5] bg-white text-[#172B2A] shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-12 sm:w-96"
         >
-          <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+          <div className="flex items-center justify-between border-b border-[#E2E8E5] px-4 py-3">
             <div>
-              <h3 className="text-sm font-bold text-slate-900">Notifications</h3>
-              <p className="text-[11px] text-slate-500">
-                Live channel:{" "}
-                <span className="font-medium text-slate-700">
-                  {wsStatus === "connected"
-                    ? "WebSocket Connected"
-                    : wsStatus === "reconnecting"
-                      ? "Reconnecting..."
-                      : "Polling Fallback"}
-                </span>
+              <h3 className="text-sm font-bold text-[#172B2A]">Notifications</h3>
+              <p className="text-xs text-[#64748B]">
+                {unreadCount > 0 ? `${unreadCount} unread` : "All caught up"}
               </p>
             </div>
             {unreadCount > 0 && (
               <button
                 type="button"
                 onClick={markAllRead}
-                className="rounded-md bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+                className="rounded-lg bg-[#E6EEE9] px-2.5 py-1 text-xs font-semibold text-[#124C46] hover:bg-[#d5e5dc]"
               >
                 Mark all read
               </button>
             )}
           </div>
 
-          <div className="max-h-96 divide-y divide-slate-100 overflow-y-auto">
+          <div className="max-h-80 overflow-y-auto divide-y divide-[#E2E8E5]">
             {notifications.length === 0 ? (
-              <p className="px-4 py-8 text-center text-xs text-slate-500">
-                No notifications yet. Geofence transitions and incident updates will appear here.
-              </p>
+              <div className="px-4 py-8 text-center text-xs text-[#64748B]">
+                No notifications yet. Safety zone alerts and report updates will appear here.
+              </div>
             ) : (
-              notifications.map((n) => (
-                <div
+              notifications.slice(0, 8).map((n) => (
+                <button
                   key={n.id}
-                  className={`px-4 py-3 transition ${
-                    n.is_read ? "bg-white" : "bg-teal-50/40"
+                  type="button"
+                  onClick={() => handleOpenItem(n)}
+                  className={`flex w-full flex-col gap-1 px-4 py-3 text-left transition hover:bg-[#F7F8F5] ${
+                    !n.is_read ? "bg-[#E6EEE9]/35" : "bg-white"
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleOpenItem(n)}
-                      className="flex-1 text-left focus:outline-none"
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold capitalize ${
+                        SEVERITY_BADGE[n.severity] || SEVERITY_BADGE.info
+                      }`}
                     >
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {!n.is_read && (
-                          <span
-                            className="h-2 w-2 rounded-full bg-teal-600"
-                            aria-label="Unread"
-                          />
-                        )}
-                        <span
-                          className={`rounded border px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                            SEVERITY_BADGE[n.severity] || SEVERITY_BADGE.info
-                          }`}
-                        >
-                          {n.severity}
-                        </span>
-                        {n.is_demo && (
-                          <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900">
-                            DEMO
-                          </span>
-                        )}
-                        <span className="text-[10px] text-slate-400">
-                          {n.created_at ? new Date(n.created_at).toLocaleString() : ""}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-xs font-semibold text-slate-900">{n.title}</p>
-                      <p className="mt-0.5 text-xs text-slate-600 line-clamp-2">{n.message}</p>
-                    </button>
-
-                    {!n.is_read && (
-                      <button
-                        type="button"
-                        onClick={() => markRead(n.id)}
-                        className="shrink-0 rounded border border-slate-200 px-2 py-1 text-[10px] font-medium text-slate-600 hover:bg-slate-100"
-                      >
-                        Read
-                      </button>
-                    )}
+                      {n.severity || "info"}
+                    </span>
+                    <span className="text-[11px] text-[#64748B]">
+                      {n.created_at ? new Date(n.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : ""}
+                    </span>
                   </div>
-                </div>
+                  <p className="text-xs font-semibold text-[#172B2A]">
+                    {!n.is_read && (
+                      <span className="mr-1.5 inline-block h-1.5 w-1.5 rounded-full bg-[#124C46] align-middle" />
+                    )}
+                    {cleanNotificationTitle(n.title, n.is_demo)}
+                    {n.is_demo && (
+                      <span className="ml-1.5 rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#D97706]">
+                        Demo
+                      </span>
+                    )}
+                  </p>
+                  <p className="line-clamp-2 text-xs text-[#64748B]">{n.message}</p>
+                </button>
               ))
             )}
+          </div>
+
+          <div className="border-t border-[#E2E8E5] px-4 py-2.5 text-center">
+            <Link
+              to={notificationsPagePath}
+              onClick={() => setOpen(false)}
+              className="text-xs font-semibold text-[#124C46] hover:underline"
+            >
+              Open Notification Centre &rarr;
+            </Link>
           </div>
         </div>
       )}

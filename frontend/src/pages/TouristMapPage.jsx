@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ErrorState from "../components/ErrorState";
 import GeofenceAlertsBanner from "../components/GeofenceAlertsBanner";
+import { MapPinIcon, RefreshIcon, ShieldCheckIcon } from "../components/Icons";
 import LeafletMap from "../components/LeafletMap";
 import LoadingState from "../components/LoadingState";
-import SosModal from "../components/SosModal";
+import { Disclosure, StatusPill, SurfaceCard } from "../components/ui/Primitives";
 import { useAuth } from "../context/AuthContext";
 import {
   extractErrorMessage,
@@ -26,6 +26,22 @@ import {
   shouldThrottlePositionSend,
 } from "../utils/geolocation";
 
+function cleanZoneName(name) {
+  return String(name || "").replace(/^(\[DEMO\]\s*)+/i, "").trim();
+}
+
+function getZoneTone(gf) {
+  if (gf?.zone_category === "restricted" || gf?.severity === "high") return "emergency";
+  if (gf?.zone_category === "caution" || gf?.severity === "moderate") return "warning";
+  return "primary";
+}
+
+function formatCategoryLabel(category) {
+  if (!category) return "Safety";
+  const lower = String(category).toLowerCase();
+  return lower.charAt(0).toUpperCase() + lower.slice(1);
+}
+
 export default function TouristMapPage() {
   const { user } = useAuth();
 
@@ -36,6 +52,7 @@ export default function TouristMapPage() {
   const [initialLoading, setInitialLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [geofences, setGeofences] = useState([]);
+  const [selectedZone, setSelectedZone] = useState(null);
   const [events, setEvents] = useState([]);
   const [session, setSession] = useState(null);
   const [position, setPosition] = useState(null);
@@ -78,7 +95,6 @@ export default function TouristMapPage() {
     setIsMonitoring(false);
   }, []);
 
-  // Clear watcher when component unmounts or user logs out
   useEffect(() => {
     if (!user) {
       stopWatcher();
@@ -105,7 +121,7 @@ export default function TouristMapPage() {
     ]);
 
     if (!gfRes.ok) {
-      setLoadError(extractErrorMessage(gfRes, "Unable to load geofences."));
+      setLoadError(extractErrorMessage(gfRes, "Unable to load safety zones."));
       setInitialLoading(false);
       return;
     }
@@ -164,7 +180,7 @@ export default function TouristMapPage() {
       });
 
       if (!res.ok) {
-        setLocationError(extractErrorMessage(res, "Failed to evaluate location against geofences."));
+        setLocationError(extractErrorMessage(res, "Failed to evaluate location against safety zones."));
         return false;
       }
 
@@ -200,29 +216,26 @@ export default function TouristMapPage() {
     [loadEvents],
   );
 
-  const ensureActiveSession = useCallback(
-    async (desiredMode, hasConsent) => {
-      const current = sessionRef.current;
-      if (current && current.is_active && current.mode === desiredMode) {
-        return current;
-      }
-      const res = await startLocationSession({
-        mode: desiredMode,
-        consent_granted: hasConsent,
-      });
-      if (!res.ok) {
-        setLocationError(extractErrorMessage(res, "Unable to start location session."));
-        return null;
-      }
-      setSession(res.data);
-      sessionRef.current = res.data;
-      setActiveGeofences([]);
-      setUncertainBoundary(false);
-      setStatusNote("");
-      return res.data;
-    },
-    [],
-  );
+  const ensureActiveSession = useCallback(async (desiredMode, hasConsent) => {
+    const current = sessionRef.current;
+    if (current && current.is_active && current.mode === desiredMode) {
+      return current;
+    }
+    const res = await startLocationSession({
+      mode: desiredMode,
+      consent_granted: hasConsent,
+    });
+    if (!res.ok) {
+      setLocationError(extractErrorMessage(res, "Unable to start location session."));
+      return null;
+    }
+    setSession(res.data);
+    sessionRef.current = res.data;
+    setActiveGeofences([]);
+    setUncertainBoundary(false);
+    setStatusNote("");
+    return res.data;
+  }, []);
 
   const handleSingleGpsCapture = async () => {
     setLocationError("");
@@ -233,7 +246,7 @@ export default function TouristMapPage() {
       return;
     }
     if (!consentChecked) {
-      setLocationError("Please review and check the location consent confirmation first.");
+      setLocationError("Please confirm location consent before sharing your GPS position.");
       return;
     }
 
@@ -249,9 +262,7 @@ export default function TouristMapPage() {
       async (geoPos) => {
         const { latitude, longitude, accuracy } = geoPos.coords;
         setLocationAvailability(
-          isPoorAccuracy(accuracy)
-            ? "Available (Low GPS accuracy > 150 m)"
-            : "Available (Live GPS)",
+          isPoorAccuracy(accuracy) ? "Available (Low GPS accuracy > 150 m)" : "Available (Live GPS)",
         );
         lastSentMsRef.current = Date.now();
         await pushPositionToBackend(
@@ -281,7 +292,7 @@ export default function TouristMapPage() {
       return;
     }
     if (!consentChecked) {
-      setLocationError("Explicit location consent is required before starting live monitoring.");
+      setLocationError("Please confirm location consent before starting live monitoring.");
       return;
     }
 
@@ -300,14 +311,10 @@ export default function TouristMapPage() {
       const nowMs = Date.now();
       const { latitude, longitude, accuracy } = geoPos.coords;
       setLocationAvailability(
-        isPoorAccuracy(accuracy)
-          ? "Monitoring (Low GPS accuracy > 150 m)"
-          : "Monitoring (Live GPS active)",
+        isPoorAccuracy(accuracy) ? "Monitoring (Low GPS accuracy > 150 m)" : "Monitoring (Live GPS active)",
       );
 
-      if (shouldThrottlePositionSend(lastSentMsRef.current, nowMs)) {
-        return;
-      }
+      if (shouldThrottlePositionSend(lastSentMsRef.current, nowMs)) return;
       lastSentMsRef.current = nowMs;
       const currentSess = sessionRef.current;
       if (currentSess?.id && currentSess.is_active && currentSess.mode === "live") {
@@ -392,7 +399,7 @@ export default function TouristMapPage() {
     if (nextMode === "simulation") {
       const dest = DEMO_DESTINATIONS.find((d) => d.id === selectedDestId) || DEMO_DESTINATIONS[0];
       setLocationAvailability("Simulation Mode Ready");
-      setStatusNote("Click a demonstration preset or click anywhere on the map to move the simulated tourist.");
+      setStatusNote("Select a safety zone preset or click anywhere on the map to simulate movement.");
       setViewTarget({ center: dest.center, zoom: dest.zoom });
       setFocusTrigger((prev) => prev + 1);
     } else {
@@ -424,7 +431,7 @@ export default function TouristMapPage() {
     setBusyAction(false);
   };
 
-  const handleDestinationChange = async (destId) => {
+  const handleDestinationChange = (destId) => {
     setSelectedDestId(destId);
     const dest = DEMO_DESTINATIONS.find((d) => d.id === destId);
     if (!dest) return;
@@ -467,9 +474,7 @@ export default function TouristMapPage() {
   const handleReverseGeocode = async () => {
     if (!position) return;
     if (!geocodeConsent) {
-      setLocationError(
-        "Check external lookup consent before sending coordinates to OpenStreetMap Nominatim.",
-      );
+      setLocationError("Check external lookup consent before looking up an address.");
       return;
     }
     setGeocodeLoading(true);
@@ -481,90 +486,60 @@ export default function TouristMapPage() {
     });
     setGeocodeLoading(false);
     if (!res.ok) {
-      setLocationError(extractErrorMessage(res, "Reverse geocoding request failed."));
+      setLocationError(extractErrorMessage(res, "Address lookup failed."));
       return;
     }
     setGeocodeResult(res.data);
   };
 
+  const handleFocusZone = (gf) => {
+    setSelectedZone(gf);
+    if (gf.geofence_type === "circle" && gf.center) {
+      setViewTarget({ center: [gf.center.latitude, gf.center.longitude], zoom: 15 });
+      setFocusTrigger((prev) => prev + 1);
+    } else if (Array.isArray(gf.polygon_vertices) && gf.polygon_vertices.length > 0) {
+      const avgLat =
+        gf.polygon_vertices.reduce((s, v) => s + v.latitude, 0) / gf.polygon_vertices.length;
+      const avgLon =
+        gf.polygon_vertices.reduce((s, v) => s + v.longitude, 0) / gf.polygon_vertices.length;
+      setViewTarget({ center: [avgLat, avgLon], zoom: 15 });
+      setFocusTrigger((prev) => prev + 1);
+    }
+  };
+
+  const selectedDest = DEMO_DESTINATIONS.find((d) => d.id === selectedDestId) || DEMO_DESTINATIONS[0];
+
+  // Dynamically derive plain-language labels for the selected destination's circular & polygon presets
+  const presetLabels = useMemo(() => {
+    const destShort = selectedDest.label.split(",")[0].split("(")[0].trim().toLowerCase();
+    const matching = geofences.filter((g) => {
+      const text = `${g.destination_label || ""} ${g.name || ""}`.toLowerCase();
+      return text.includes(destShort);
+    });
+    const circleZone = matching.find((g) => g.geofence_type === "circle");
+    const polygonZone = matching.find((g) => g.geofence_type === "polygon");
+    return {
+      circle: circleZone
+        ? `Enter ${formatCategoryLabel(circleZone.zone_category)} Zone`
+        : "Enter Primary Safety Zone",
+      polygon: polygonZone
+        ? `Enter ${formatCategoryLabel(polygonZone.zone_category)} Zone`
+        : "Enter Secondary Safety Zone",
+      outside: "Move Outside Safety Zones",
+    };
+  }, [geofences, selectedDest]);
+
   if (initialLoading) {
-    return (
-      <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
-        <LoadingState message="Loading interactive map and demonstration geofences..." />
-      </main>
-    );
+    return <LoadingState message="Loading interactive map and safety zones..." />;
   }
 
   if (loadError) {
-    return (
-      <main className="mx-auto max-w-4xl px-4 py-10 sm:px-6 lg:px-8">
-        <ErrorState title="Could not load map workspace" message={loadError} onRetry={loadInitialData} />
-      </main>
-    );
+    return <ErrorState title="Could not load map" message={loadError} onRetry={loadInitialData} />;
   }
 
-  const selectedDest =
-    DEMO_DESTINATIONS.find((d) => d.id === selectedDestId) || DEMO_DESTINATIONS[0];
-
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      {mode === "simulation" && (
-        <div
-          role="region"
-          aria-label="Simulation Mode Banner"
-          className="rounded-xl border-2 border-amber-400 bg-amber-100 px-4 py-3 text-center text-sm font-bold tracking-wide text-amber-950 shadow-sm"
-        >
-          SIMULATION MODE &mdash; DEMONSTRATION DATA (Synthetic coordinates &amp; demo geofences only)
-        </div>
-      )}
-
-      <header className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-            Module 4 &bull; Location &amp; Geofencing Monitor
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">
-            Interactive Tourist Map &amp; Geofence Alerts
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Consented foreground GPS detection or deterministic simulation evaluated authoritatively in PostGIS.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3">
-          <SosModal
-            sessionPosition={position}
-            sessionMode={mode}
-            positionTimestampIso={session?.latest_position_at}
-            locationLabelHint={geocodeResult?.label || ""}
-          />
-          <div className="inline-flex rounded-lg border border-slate-300 bg-slate-100 p-1">
-            <button
-              type="button"
-              onClick={() => handleSwitchMode("live")}
-              className={`rounded-md px-3.5 py-2 text-xs font-semibold transition ${
-                mode === "live"
-                  ? "bg-slate-900 text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900"
-              }`}
-            >
-              Live GPS Mode
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchMode("simulation")}
-              className={`rounded-md px-3.5 py-2 text-xs font-semibold transition ${
-                mode === "simulation"
-                  ? "bg-amber-600 text-white shadow-sm"
-                  : "text-slate-700 hover:text-slate-900"
-              }`}
-            >
-              Simulation Mode
-            </button>
-          </div>
-        </div>
-      </header>
-
+    <div className="space-y-5">
+      {/* Entry / Exit & Active Safety Zone Alerts */}
       <GeofenceAlertsBanner
         activeGeofences={activeGeofences}
         notifications={notifications}
@@ -578,353 +553,415 @@ export default function TouristMapPage() {
       {locationError && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-[#C62838]"
         >
           {locationError}
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="space-y-4 lg:col-span-2">
-          <LeafletMap
-            geofences={geofences}
-            position={position}
-            mode={mode}
-            viewTarget={viewTarget}
-            focusTrigger={focusTrigger}
-            clickable={mode === "simulation"}
-            onMapClick={
-              mode === "simulation"
-                ? (lat, lon) => submitSimulatedCoordinates(lat, lon, false)
-                : null
-            }
-            onRecenter={() => {
-              if (position) {
-                setViewTarget({
-                  center: [position.latitude, position.longitude],
-                  zoom: ACTIVE_LOCATION_ZOOM,
-                });
-                setFocusTrigger((prev) => prev + 1);
-              }
-            }}
-          />
-        </section>
+      {/* Map-First Grid: Large Interactive Map + Compact Control Sidebar */}
+      <div className="grid gap-5 lg:grid-cols-12">
+        {/* Map Column (8/12) */}
+        <div className="space-y-4 lg:col-span-8">
+          <SurfaceCard padding="p-3 sm:p-4">
+            <LeafletMap
+              geofences={geofences}
+              position={position}
+              mode={mode}
+              viewTarget={viewTarget}
+              focusTrigger={focusTrigger}
+              clickable={mode === "simulation"}
+              onMapClick={(lat, lon) => submitSimulatedCoordinates(lat, lon, false)}
+              onRecenter={() => {
+                if (position) {
+                  setViewTarget({
+                    center: [position.latitude, position.longitude],
+                    zoom: ACTIVE_LOCATION_ZOOM,
+                  });
+                  setFocusTrigger((prev) => prev + 1);
+                }
+              }}
+              heightClass="h-[380px] sm:h-[480px] lg:h-[560px]"
+            />
 
-        <aside className="space-y-5">
-          {mode === "live" ? (
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-              <h2 className="text-base font-semibold text-slate-900">
-                Consent-Based Browser GPS
-              </h2>
-              <p className="mt-1 text-xs text-slate-600">
-                Foreground-only tracking while this page is active. Only your latest fix is kept
-                during an active session; no raw coordinate breadcrumb trail is stored. Stopping
-                monitoring or logging out clears stored coordinates.
-              </p>
-
-              <label className="mt-3 flex items-start gap-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800">
-                <input
-                  type="checkbox"
-                  checked={consentChecked}
-                  onChange={(e) => setConsentChecked(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-slate-300 text-teal-700 focus:ring-teal-500"
-                />
-                <span>
-                  I consent to share my browser location while actively monitoring demonstration geofences.
+            {/* Simple Map Legend */}
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-[#64748B]">
+              <div className="flex flex-wrap items-center gap-4">
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#C62838]" /> Restricted Zone
                 </span>
-              </label>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#D97706]" /> Caution Zone
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-[#124C46]" /> Advisory / Demo Zone
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-sky-600" /> Your Position
+                </span>
+              </div>
+              {mode === "simulation" && (
+                <span className="font-medium text-[#124C46]">
+                  Tip: Click anywhere on the map to move your simulated position
+                </span>
+              )}
+            </div>
+          </SurfaceCard>
 
-              <div className="mt-4 flex flex-col gap-2">
-                {!isMonitoring ? (
+          {/* Selected Zone Details (when a zone is clicked from the list) */}
+          {selectedZone && (
+            <SurfaceCard padding="p-4 sm:p-5">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-base font-bold text-[#172B2A]">
+                      {cleanZoneName(selectedZone.name)}
+                    </h3>
+                    <StatusPill tone={getZoneTone(selectedZone)}>
+                      {formatCategoryLabel(selectedZone.zone_category)} · {selectedZone.severity}
+                    </StatusPill>
+                    {selectedZone.is_demo && <StatusPill tone="neutral">Demo Zone</StatusPill>}
+                  </div>
+                  <p className="mt-1.5 text-sm text-[#64748B]">
+                    {selectedZone.description || "Active safety zone monitored on the map."}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedZone(null)}
+                  className="text-xs font-semibold text-[#64748B] hover:text-[#172B2A]"
+                >
+                  Close
+                </button>
+              </div>
+            </SurfaceCard>
+          )}
+        </div>
+
+        {/* Compact Control Panel (4/12) */}
+        <div className="space-y-4 lg:col-span-4">
+          <SurfaceCard padding="p-5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-sm font-bold text-[#172B2A]">Location Mode</h2>
+              <StatusPill tone={mode === "simulation" ? "warning" : "primary"}>
+                {mode === "simulation" ? "Demonstration" : "Live GPS"}
+              </StatusPill>
+            </div>
+
+            {/* Mode Switch */}
+            <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl bg-[#F7F8F5] p-1">
+              <button
+                type="button"
+                onClick={() => handleSwitchMode("live")}
+                className={`rounded-lg py-2 text-xs font-semibold transition ${
+                  mode === "live"
+                    ? "bg-white text-[#124C46] shadow-sm"
+                    : "text-[#64748B] hover:text-[#172B2A]"
+                }`}
+              >
+                Current Location
+              </button>
+              <button
+                type="button"
+                onClick={() => handleSwitchMode("simulation")}
+                className={`rounded-lg py-2 text-xs font-semibold transition ${
+                  mode === "simulation"
+                    ? "bg-white text-[#124C46] shadow-sm"
+                    : "text-[#64748B] hover:text-[#172B2A]"
+                }`}
+              >
+                Demo Mode
+              </button>
+            </div>
+
+            {mode === "live" ? (
+              <div className="mt-4 space-y-3">
+                <label className="flex items-start gap-2.5 rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] p-3 text-xs text-[#172B2A] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={consentChecked}
+                    onChange={(e) => setConsentChecked(e.target.checked)}
+                    className="mt-0.5 h-4 w-4 rounded border-[#E2E8E5] accent-[#124C46]"
+                  />
+                  <span>
+                    I consent to share my browser GPS coordinates to check nearby safety zones.
+                  </span>
+                </label>
+
+                <div className="flex flex-col gap-2">
                   <button
                     type="button"
                     disabled={busyAction}
-                    onClick={handleStartLiveMonitoring}
-                    className="rounded-lg bg-teal-700 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-teal-800 disabled:opacity-60"
+                    onClick={handleSingleGpsCapture}
+                    className="flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-[#124C46] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0E3B36] disabled:opacity-60"
                   >
-                    Enable Location &amp; Start Monitoring
+                    <MapPinIcon className="h-4 w-4" />
+                    Check My Current Location
                   </button>
-                ) : (
+
+                  {!isMonitoring ? (
+                    <button
+                      type="button"
+                      disabled={busyAction}
+                      onClick={handleStartLiveMonitoring}
+                      className="flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-[#E2E8E5] bg-white px-4 py-2 text-xs font-semibold text-[#172B2A] transition hover:bg-[#F7F8F5] disabled:opacity-60"
+                    >
+                      Start Live Monitoring
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleStopMonitoring}
+                      className="flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-[#C62838] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#A51E2C]"
+                    >
+                      Stop Monitoring
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-xs text-[#64748B]">
+                  Status: <span className="font-medium text-[#172B2A]">{locationAvailability}</span>
+                  {lastUpdatedAt ? ` · ${lastUpdatedAt}` : ""}
+                </p>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <div>
+                  <label
+                    htmlFor="demo-dest-select"
+                    className="block text-xs font-semibold text-[#64748B]"
+                  >
+                    Demo Destination
+                  </label>
+                  <select
+                    id="demo-dest-select"
+                    value={selectedDestId}
+                    onChange={(e) => handleDestinationChange(e.target.value)}
+                    className="mt-1 w-full rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-xs font-semibold text-[#172B2A]"
+                  >
+                    {DEMO_DESTINATIONS.map((d) => (
+                      <option key={d.id} value={d.id}>
+                        {d.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-[#64748B]">Quick Zone Simulation</p>
                   <button
                     type="button"
-                    onClick={handleStopMonitoring}
-                    className="rounded-lg bg-rose-700 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-rose-800"
+                    disabled={busyAction}
+                    onClick={() =>
+                      submitSimulatedCoordinates(
+                        selectedDest.presets.insideCircle.latitude,
+                        selectedDest.presets.insideCircle.longitude,
+                        true,
+                      )
+                    }
+                    className="flex w-full items-center justify-between rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] px-3 py-2 text-left text-xs font-semibold text-[#172B2A] hover:bg-[#E6EEE9]"
                   >
-                    Stop Monitoring
+                    <span>{presetLabels.circle}</span>
+                    <span className="text-[#124C46]">&rarr;</span>
                   </button>
-                )}
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() =>
+                      submitSimulatedCoordinates(
+                        selectedDest.presets.insidePolygon.latitude,
+                        selectedDest.presets.insidePolygon.longitude,
+                        true,
+                      )
+                    }
+                    className="flex w-full items-center justify-between rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] px-3 py-2 text-left text-xs font-semibold text-[#172B2A] hover:bg-[#E6EEE9]"
+                  >
+                    <span>{presetLabels.polygon}</span>
+                    <span className="text-[#124C46]">&rarr;</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyAction}
+                    onClick={() =>
+                      submitSimulatedCoordinates(
+                        selectedDest.presets.outside.latitude,
+                        selectedDest.presets.outside.longitude,
+                        true,
+                      )
+                    }
+                    className="flex w-full items-center justify-between rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-left text-xs font-semibold text-[#64748B] hover:bg-[#F7F8F5] hover:text-[#172B2A]"
+                  >
+                    <span>{presetLabels.outside}</span>
+                    <span>&rarr;</span>
+                  </button>
+                </div>
 
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={handleSingleGpsCapture}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 disabled:opacity-60"
-                >
-                  {position ? "Refresh Location" : "Check Location Once"}
-                </button>
-              </div>
-            </section>
-          ) : (
-            <section className="rounded-2xl border border-amber-300 bg-white p-5 shadow-sm">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-slate-900">
-                  Simulation Controls
-                </h2>
                 <button
                   type="button"
                   onClick={handleResetSimulation}
-                  className="text-xs font-semibold text-rose-700 hover:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#64748B] hover:text-[#172B2A]"
                 >
-                  Reset Session
+                  <RefreshIcon className="h-3.5 w-3.5" /> Reset Demo Session
                 </button>
               </div>
-              <p className="mt-1 text-xs text-slate-600">
-                Select a demo destination, click a preset, or click directly on the map to evaluate
-                deterministic entry/exit events.
+            )}
+          </SurfaceCard>
+
+          {/* Active Safety Zones List */}
+          <SurfaceCard padding="p-5">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <ShieldCheckIcon className="h-4 w-4 text-[#124C46]" />
+                <h2 className="text-sm font-bold text-[#172B2A]">
+                  Safety Zones ({geofences.length})
+                </h2>
+              </div>
+            </div>
+            <div className="mt-3 max-h-64 space-y-2 overflow-y-auto pr-1">
+              {geofences.length === 0 ? (
+                <p className="text-xs text-[#64748B]">No active safety zones configured.</p>
+              ) : (
+                geofences.map((gf) => (
+                  <button
+                    key={gf.id}
+                    type="button"
+                    onClick={() => handleFocusZone(gf)}
+                    className={`w-full rounded-xl border p-3 text-left transition ${
+                      selectedZone?.id === gf.id
+                        ? "border-[#124C46] bg-[#E6EEE9]/60"
+                        : "border-[#E2E8E5] bg-white hover:bg-[#F7F8F5]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs font-semibold text-[#172B2A]">
+                        {cleanZoneName(gf.name)}
+                      </span>
+                      <StatusPill tone={getZoneTone(gf)}>
+                        {formatCategoryLabel(gf.zone_category)}
+                      </StatusPill>
+                    </div>
+                    {gf.destination_label && (
+                      <p className="mt-1 text-[11px] text-[#64748B]">{gf.destination_label}</p>
+                    )}
+                  </button>
+                ))
+              )}
+            </div>
+          </SurfaceCard>
+        </div>
+      </div>
+
+      {/* Expandable Academic & Technical Details */}
+      <Disclosure
+        title="Technical & Demonstration Details"
+        subtitle="Custom coordinates, address lookup, and safety zone event log"
+      >
+        <div className="grid gap-6 md:grid-cols-2">
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wide text-[#64748B]">
+                Current Position Telemetry
+              </h3>
+              <p className="mt-1 font-mono text-xs text-[#172B2A]">
+                {position
+                  ? `Lat ${position.latitude.toFixed(5)}, Lon ${position.longitude.toFixed(5)}${
+                      typeof position.accuracy_m === "number"
+                        ? ` (±${Math.round(position.accuracy_m)} m)`
+                        : ""
+                    }`
+                  : "No active coordinates"}
               </p>
+              {session?.id && (
+                <p className="mt-0.5 text-xs text-[#64748B]">
+                  Session #{session.id} · Mode: {session.mode}
+                </p>
+              )}
+            </div>
 
-              <div className="mt-3">
-                <label htmlFor="demo-destination" className="block text-xs font-medium text-slate-700">
-                  Demonstration Destination
-                </label>
-                <select
-                  id="demo-destination"
-                  value={selectedDestId}
-                  onChange={(e) => handleDestinationChange(e.target.value)}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-xs text-slate-900 focus:border-teal-600 focus:outline-none"
-                >
-                  {DEMO_DESTINATIONS.map((dest) => (
-                    <option key={dest.id} value={dest.id}>
-                      {dest.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="mt-3 grid gap-2">
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() =>
-                    submitSimulatedCoordinates(
-                      selectedDest.presets.outside.latitude,
-                      selectedDest.presets.outside.longitude,
-                      true,
-                    )
-                  }
-                  className="rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-left text-xs font-semibold text-slate-800 hover:bg-slate-100"
-                >
-                  1. Move Outside Zones
-                </button>
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() =>
-                    submitSimulatedCoordinates(
-                      selectedDest.presets.insideCircle.latitude,
-                      selectedDest.presets.insideCircle.longitude,
-                      true,
-                    )
-                  }
-                  className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-left text-xs font-semibold text-amber-950 hover:bg-amber-100"
-                >
-                  2. Move Inside Circular Geofence
-                </button>
-                <button
-                  type="button"
-                  disabled={busyAction}
-                  onClick={() =>
-                    submitSimulatedCoordinates(
-                      selectedDest.presets.insidePolygon.latitude,
-                      selectedDest.presets.insidePolygon.longitude,
-                      true,
-                    )
-                  }
-                  className="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-left text-xs font-semibold text-rose-950 hover:bg-rose-100"
-                >
-                  3. Move Inside Polygon Geofence
-                </button>
-              </div>
-
-              <form onSubmit={handleManualSimulationSubmit} className="mt-4 space-y-2 border-t border-slate-200 pt-3">
-                <p className="text-xs font-medium text-slate-700">Set Custom Simulated Coordinates</p>
+            {mode === "simulation" && (
+              <form onSubmit={handleManualSimulationSubmit} className="space-y-2">
+                <p className="text-xs font-semibold text-[#172B2A]">Custom Simulated Coordinates</p>
                 <div className="grid grid-cols-2 gap-2">
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
                     value={simLatInput}
                     onChange={(e) => setSimLatInput(e.target.value)}
-                    aria-label="Simulated Latitude"
+                    aria-label="Simulated latitude"
                     placeholder="Latitude"
-                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                    className="rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs text-[#172B2A]"
                   />
                   <input
-                    type="number"
-                    step="any"
+                    type="text"
                     value={simLonInput}
                     onChange={(e) => setSimLonInput(e.target.value)}
-                    aria-label="Simulated Longitude"
+                    aria-label="Simulated longitude"
                     placeholder="Longitude"
-                    className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs text-slate-900"
+                    className="rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs text-[#172B2A]"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={busyAction}
-                  className="w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                  className="rounded-xl bg-[#124C46] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#0E3B36]"
                 >
-                  Apply Simulated Position
+                  Apply Coordinates
                 </button>
               </form>
-            </section>
-          )}
+            )}
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h2 className="text-base font-semibold text-slate-900">Current Position &amp; Place</h2>
-            <dl className="mt-3 space-y-2 text-xs">
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-500">Status</dt>
-                <dd className="font-semibold text-slate-900">{locationAvailability}</dd>
+            {position && (
+              <div className="space-y-2 border-t border-[#E2E8E5] pt-3">
+                <label className="flex items-center gap-2 text-xs text-[#64748B]">
+                  <input
+                    type="checkbox"
+                    checked={geocodeConsent}
+                    onChange={(e) => setGeocodeConsent(e.target.checked)}
+                    className="h-3.5 w-3.5 accent-[#124C46]"
+                  />
+                  Consent to send coordinates to OpenStreetMap Nominatim for address lookup
+                </label>
+                <button
+                  type="button"
+                  disabled={geocodeLoading}
+                  onClick={handleReverseGeocode}
+                  className="rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
+                >
+                  {geocodeLoading ? "Looking up..." : "Lookup Address"}
+                </button>
+                {geocodeResult?.display_name && (
+                  <p className="text-xs text-[#172B2A]">{geocodeResult.display_name}</p>
+                )}
               </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-500">Latitude / Longitude</dt>
-                <dd className="font-mono text-slate-900">
-                  {position
-                    ? `${position.latitude.toFixed(5)}, ${position.longitude.toFixed(5)}`
-                    : "Not available"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-500">Accuracy</dt>
-                <dd className="text-slate-800">
-                  {typeof position?.accuracy_m === "number"
-                    ? `±${Math.round(position.accuracy_m)} m`
-                    : "N/A"}
-                </dd>
-              </div>
-              <div className="flex justify-between gap-2">
-                <dt className="text-slate-500">Last Update</dt>
-                <dd className="text-slate-800">{lastUpdatedAt || "None yet"}</dd>
-              </div>
-            </dl>
-
-            <div className="mt-4 border-t border-slate-200 pt-3">
-              <label className="flex items-start gap-2 text-[11px] text-slate-600">
-                <input
-                  type="checkbox"
-                  checked={geocodeConsent}
-                  onChange={(e) => setGeocodeConsent(e.target.checked)}
-                  className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-teal-700"
-                />
-                <span>
-                  Allow sending coordinates (no account info) to OpenStreetMap Nominatim for optional
-                  place-name lookup.
-                </span>
-              </label>
-
-              <button
-                type="button"
-                disabled={!position || geocodeLoading}
-                onClick={handleReverseGeocode}
-                className="mt-2.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50"
-              >
-                {geocodeLoading ? "Looking up place..." : "Resolve Place Name (Nominatim)"}
-              </button>
-
-              {geocodeResult && (
-                <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
-                  <p className="font-semibold text-slate-900">{geocodeResult.label}</p>
-                  <p className="mt-1 text-slate-600">
-                    {[
-                      geocodeResult.locality,
-                      geocodeResult.city,
-                      geocodeResult.state,
-                      geocodeResult.country,
-                    ]
-                      .filter(Boolean)
-                      .join(" • ") || "Partial address returned"}
-                  </p>
-                  {geocodeResult.detail && (
-                    <p className="mt-1 text-amber-800">{geocodeResult.detail}</p>
-                  )}
-                  <p className="mt-1.5 text-[10px] text-slate-500">
-                    {geocodeResult.attribution} {geocodeResult.cached ? "(Cached)" : ""}
-                  </p>
-                </div>
-              )}
-            </div>
-          </section>
-        </aside>
-      </div>
-
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Recent Geofence Entry &amp; Exit History
-            </h2>
-            <p className="text-xs text-slate-500">
-              Discrete transition events recorded per session without storing raw GPS trails.
-            </p>
+            )}
           </div>
-          <button
-            type="button"
-            onClick={loadEvents}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            Refresh Events
-          </button>
-        </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-            <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
-              <tr>
-                <th className="px-3 py-2.5">Event</th>
-                <th className="px-3 py-2.5">Geofence</th>
-                <th className="px-3 py-2.5">Mode</th>
-                <th className="px-3 py-2.5">Accuracy</th>
-                <th className="px-3 py-2.5">Timestamp</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200">
-              {events.length === 0 ? (
-                <tr>
-                  <td colSpan={5} className="px-3 py-6 text-center text-slate-500">
-                    No geofence entry or exit events recorded yet.
-                  </td>
-                </tr>
-              ) : (
-                events.map((evt) => (
-                  <tr key={evt.event_id}>
-                    <td className="px-3 py-2.5">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold uppercase ${
-                          evt.event_type === "entry"
-                            ? "bg-amber-100 text-amber-900"
-                            : "bg-emerald-100 text-emerald-900"
-                        }`}
-                      >
-                        {evt.event_type}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2.5 font-medium text-slate-900">
-                      {evt.geofence_name}
-                    </td>
-                    <td className="px-3 py-2.5 capitalize text-slate-700">{evt.mode}</td>
-                    <td className="px-3 py-2.5 text-slate-600">
-                      {typeof evt.accuracy_m === "number" ? `±${Math.round(evt.accuracy_m)} m` : "—"}
-                    </td>
-                    <td className="px-3 py-2.5 text-slate-600">
-                      {new Date(evt.created_at).toLocaleString()}
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-          </table>
+          <div>
+            <h3 className="text-xs font-bold uppercase tracking-wide text-[#64748B]">
+              Recent Safety Zone Event Log
+            </h3>
+            {events.length === 0 ? (
+              <p className="mt-2 text-xs text-[#64748B]">No entry or exit events recorded yet.</p>
+            ) : (
+              <ul className="mt-2 max-h-48 space-y-1.5 overflow-y-auto text-xs">
+                {events.map((ev) => (
+                  <li
+                    key={ev.id}
+                    className="flex items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 border border-[#E2E8E5]"
+                  >
+                    <span className="font-medium text-[#172B2A]">
+                      {ev.event_type === "entry" ? "Entered" : "Exited"}{" "}
+                      {cleanZoneName(ev.geofence_name)}
+                    </span>
+                    <span className="text-[#64748B]">
+                      {ev.created_at ? new Date(ev.created_at).toLocaleTimeString() : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
-      </section>
-    </main>
+      </Disclosure>
+    </div>
   );
 }

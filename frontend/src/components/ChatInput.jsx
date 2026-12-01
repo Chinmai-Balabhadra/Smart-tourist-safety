@@ -1,4 +1,5 @@
 import { MAX_CHAT_QUESTION_CHARS } from "../utils/assistant";
+import { SendIcon } from "./Icons";
 
 export default function ChatInput({
   value,
@@ -27,7 +28,7 @@ export default function ChatInput({
       <label htmlFor="assistant-question-input" className="sr-only">
         Ask a tourist safety question
       </label>
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+      <div className="flex items-end gap-2.5">
         <textarea
           id="assistant-question-input"
           rows={2}
@@ -36,21 +37,23 @@ export default function ChatInput({
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
           disabled={loading}
-          placeholder="Ask about landslides, floods, earthquakes, cold waves, first aid, or India 112 helpline..."
-          className="w-full resize-y rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500/20 disabled:bg-slate-50"
+          placeholder="Ask about local safety, weather, nearby hospitals, or emergency guidance..."
+          className="w-full resize-none rounded-2xl border border-[#E2E8E5] bg-[#F7F8F5] px-4 py-3 text-sm text-[#172B2A] placeholder:text-[#64748B] focus:border-[#124C46] focus:bg-white focus:outline-none disabled:opacity-60"
         />
         <button
           type="submit"
           disabled={loading || !value.trim()}
-          className="shrink-0 rounded-xl bg-teal-700 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+          aria-label={loading ? "Sending question" : "Send question"}
+          className="inline-flex h-[46px] shrink-0 items-center gap-2 rounded-2xl bg-[#124C46] px-5 text-sm font-semibold text-white transition hover:bg-[#0E3B36] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {loading ? "Thinking..." : "Send"}
+          <SendIcon className="h-4 w-4" />
+          <span className="hidden sm:inline">{loading ? "Thinking..." : "Send"}</span>
         </button>
       </div>
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="text-rose-700">{validationError || ""}</span>
-        <span className="text-slate-400">
-          {value.length}/{MAX_CHAT_QUESTION_CHARS} &bull; Press Enter to send, Shift+Enter for new line
+      <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-xs">
+        <span className="text-[#C62838]">{validationError || ""}</span>
+        <span className="text-[#64748B]">
+          {value.length}/{MAX_CHAT_QUESTION_CHARS} · Enter to send
         </span>
       </div>
     </form>

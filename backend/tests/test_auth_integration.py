@@ -15,6 +15,7 @@ from app.models.user import User
 ORIGIN_HEADERS = {"Origin": "http://127.0.0.1:5173"}
 
 
+
 @pytest.fixture()
 def tracked_emails():
     """Track test-created email addresses and delete only those records after each test."""

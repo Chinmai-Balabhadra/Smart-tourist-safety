@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-
 import ErrorState from "../components/ErrorState";
+import { RefreshIcon } from "../components/Icons";
 import LeafletMap from "../components/LeafletMap";
 import LoadingState from "../components/LoadingState";
+import { StatusPill, SurfaceCard } from "../components/ui/Primitives";
 import { useAuth } from "../context/AuthContext";
 import {
   extractErrorMessage,
@@ -16,12 +17,23 @@ import { ACTIVE_LOCATION_ZOOM } from "../utils/geolocation";
 import {
   ALLOWED_NEXT_STATUS,
   formatLocationSourceLabel,
-  getPriorityBadgeStyle,
-  getStatusBadgeStyle,
   INCIDENT_CATEGORIES,
   INCIDENT_PRIORITIES,
   INCIDENT_STATUSES,
 } from "../utils/incidents";
+
+function getStatusTone(status) {
+  if (status === "Resolved") return "success";
+  if (status === "In Progress") return "primary";
+  if (status === "Acknowledged") return "warning";
+  return "neutral";
+}
+
+function getPriorityTone(priority) {
+  if (priority === "Critical" || priority === "High") return "emergency";
+  if (priority === "Medium") return "warning";
+  return "neutral";
+}
 
 export default function AdminIncidentsPage() {
   const { user } = useAuth();
@@ -74,9 +86,7 @@ export default function AdminIncidentsPage() {
         }),
       ]);
 
-      if (sumRes.ok && sumRes.data) {
-        setSummary(sumRes.data);
-      }
+      if (sumRes.ok && sumRes.data) setSummary(sumRes.data);
 
       if (!listRes.ok) {
         if (!silent && listRes.status !== 401) {
@@ -96,7 +106,6 @@ export default function AdminIncidentsPage() {
     loadSummaryAndList();
   }, [loadSummaryAndList]);
 
-  // Lightweight polling for newly reported incidents cleanly cleared on unmount/logout
   useEffect(() => {
     if (!user) return undefined;
     const timer = setInterval(() => {
@@ -171,405 +180,346 @@ export default function AdminIncidentsPage() {
     typeof selectedIncident.longitude === "number";
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-            Administrator Response Console
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">
-            Incident Queue &amp; Response Management
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Review tourist SOS and incident reports, assign priorities, post notes, and advance
-            statuses along Reported &rarr; Acknowledged &rarr; In Progress &rarr; Resolved.
-          </p>
-        </div>
-
-        <button
-          type="button"
-          onClick={() => loadSummaryAndList()}
-          className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-        >
-          Refresh Queue
-        </button>
-      </header>
-
+    <div className="space-y-6">
       {summary.open_unacknowledged > 0 && (
         <div
           role="status"
-          className="rounded-xl border border-rose-300 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-950"
+          className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs font-medium text-[#C62838]"
         >
-          Attention: <strong>{summary.open_unacknowledged}</strong> unacknowledged incident(s) in{" "}
-          <strong>Reported</strong> status require administrator review.
+          Attention: <strong>{summary.open_unacknowledged}</strong> newly reported incident(s)
+          awaiting administrator review.
         </div>
       )}
 
-      <section aria-label="Incident Summary Metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      {/* Summary Metrics */}
+      <section aria-label="Incident summary metrics" className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         {[
-          { label: "Total Incidents", val: summary.total, tone: "border-slate-200 bg-white text-slate-900" },
-          { label: "Reported", val: summary.reported, tone: "border-rose-200 bg-rose-50 text-rose-900" },
-          { label: "Acknowledged", val: summary.acknowledged, tone: "border-amber-200 bg-amber-50 text-amber-900" },
-          { label: "In Progress", val: summary.in_progress, tone: "border-sky-200 bg-sky-50 text-sky-900" },
-          { label: "Resolved", val: summary.resolved, tone: "border-emerald-200 bg-emerald-50 text-emerald-900" },
-          { label: "Critical Priority", val: summary.critical_priority, tone: "border-rose-300 bg-rose-900 text-white" },
+          { label: "Total", val: summary.total, tone: "text-[#172B2A]" },
+          { label: "Reported", val: summary.reported, tone: "text-[#C62838]" },
+          { label: "Acknowledged", val: summary.acknowledged, tone: "text-[#D97706]" },
+          { label: "In Progress", val: summary.in_progress, tone: "text-[#124C46]" },
+          { label: "Resolved", val: summary.resolved, tone: "text-[#15803D]" },
+          { label: "Critical", val: summary.critical_priority, tone: "text-[#C62838]" },
         ].map((card) => (
-          <div key={card.label} className={`rounded-xl border p-4 shadow-sm ${card.tone}`}>
-            <p className="text-[11px] font-semibold uppercase opacity-80">{card.label}</p>
-            <p className="mt-1 text-2xl font-bold">{card.val}</p>
-          </div>
+          <SurfaceCard key={card.label} padding="p-4">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+              {card.label}
+            </p>
+            <p className={`mt-1 text-2xl font-bold ${card.tone}`}>{card.val}</p>
+          </SurfaceCard>
         ))}
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              setPage(1);
-              setSearchQuery(searchInput);
-            }}
-            className="flex flex-wrap gap-2 text-xs"
-          >
-            <input
-              type="search"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Search ref (STS-...) or title"
-              aria-label="Search incident reference or title"
-              className="w-56 rounded-lg border border-slate-300 px-3 py-1.5 text-slate-900"
-            />
-            <button
-              type="submit"
-              className="rounded-lg bg-slate-900 px-3 py-1.5 font-semibold text-white hover:bg-slate-800"
-            >
-              Search
-            </button>
-          </form>
-
-          <div className="flex flex-wrap gap-2 text-xs">
-            <select
-              aria-label="Filter by category"
-              value={categoryFilter}
-              onChange={(e) => {
-                setPage(1);
-                setCategoryFilter(e.target.value);
-              }}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5"
-            >
-              <option value="">All Categories</option>
-              {INCIDENT_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter by priority"
-              value={priorityFilter}
-              onChange={(e) => {
-                setPage(1);
-                setPriorityFilter(e.target.value);
-              }}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5"
-            >
-              <option value="">All Priorities</option>
-              {INCIDENT_PRIORITIES.map((pri) => (
-                <option key={pri} value={pri}>
-                  {pri}
-                </option>
-              ))}
-            </select>
-            <select
-              aria-label="Filter by status"
-              value={statusFilter}
-              onChange={(e) => {
-                setPage(1);
-                setStatusFilter(e.target.value);
-              }}
-              className="rounded-lg border border-slate-300 px-2.5 py-1.5"
-            >
-              <option value="">All Statuses</option>
-              {INCIDENT_STATUSES.map((st) => (
-                <option key={st} value={st}>
-                  {st}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        <div className="mt-4">
-          {loading ? (
-            <LoadingState message="Loading incident queue..." />
-          ) : loadError ? (
-            <ErrorState title="Could not load incident queue" message={loadError} onRetry={loadSummaryAndList} />
-          ) : listData.items.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-10 text-center text-sm text-slate-600">
-              No incidents match the current filters.
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-                <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
-                  <tr>
-                    <th className="px-3 py-2.5">Reference</th>
-                    <th className="px-3 py-2.5">Reporting Tourist</th>
-                    <th className="px-3 py-2.5">Category &amp; Title</th>
-                    <th className="px-3 py-2.5">Priority</th>
-                    <th className="px-3 py-2.5">Status</th>
-                    <th className="px-3 py-2.5">Created</th>
-                    <th className="px-3 py-2.5">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {listData.items.map((item) => (
-                    <tr
-                      key={item.id}
-                      className={selectedIncident?.id === item.id ? "bg-teal-50/60" : ""}
-                    >
-                      <td className="px-3 py-3 font-mono font-semibold text-slate-900">
-                        {item.incident_ref}
-                        {item.report_mode === "sos" && (
-                          <span className="ml-1.5 rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-rose-800">
-                            SOS
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3">
-                        <p className="font-medium text-slate-900">
-                          {item.reporter?.full_name || `User #${item.user_id}`}
-                        </p>
-                        <p className="text-[11px] text-slate-500">{item.reporter?.email || ""}</p>
-                      </td>
-                      <td className="px-3 py-3">
-                        <p className="font-semibold text-slate-900">{item.title}</p>
-                        <p className="text-[11px] text-slate-500">{item.category}</p>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getPriorityBadgeStyle(
-                            item.priority,
-                          )}`}
-                        >
-                          {item.priority}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3">
-                        <span
-                          className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeStyle(
-                            item.status,
-                          )}`}
-                        >
-                          {item.status}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3 text-slate-600">
-                        {new Date(item.created_at).toLocaleString()}
-                      </td>
-                      <td className="px-3 py-3">
-                        <button
-                          type="button"
-                          onClick={() => selectIncident(item.id)}
-                          className="rounded border border-slate-300 px-2.5 py-1 font-semibold text-teal-800 hover:bg-slate-50"
-                        >
-                          View Details
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-
-        {!loading && !loadError && listData.total > 0 && (
-          <div className="mt-4 flex items-center justify-between border-t border-slate-200 pt-4 text-xs text-slate-600">
-            <span>
-              Page {listData.page} of {totalPages}
-            </span>
-            <div className="flex gap-2">
+      {/* Queue & Detail Split */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="space-y-4 lg:col-span-7">
+          <SurfaceCard padding="p-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-[#172B2A]">Incident Queue</h2>
               <button
                 type="button"
-                disabled={page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-50"
+                onClick={() => loadSummaryAndList()}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
               >
-                Previous
-              </button>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="rounded-md border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50 disabled:opacity-50"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {detailLoading ? (
-        <LoadingState message="Loading selected incident..." />
-      ) : (
-        selectedIncident && (
-          <section className="space-y-5 rounded-2xl border border-teal-200 bg-white p-6 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
-              <div>
-                <p className="font-mono text-xs font-bold text-slate-500">
-                  {selectedIncident.incident_ref} &bull; Reporter:{" "}
-                  {selectedIncident.reporter?.full_name} ({selectedIncident.reporter?.email})
-                </p>
-                <h2 className="mt-1 text-xl font-bold text-slate-900">{selectedIncident.title}</h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  {selectedIncident.category} &bull;{" "}
-                  {formatLocationSourceLabel(selectedIncident.location_source)}
-                  {selectedHasCoords
-                    ? ` (${selectedIncident.latitude.toFixed(5)}, ${selectedIncident.longitude.toFixed(5)})`
-                    : selectedIncident.location_label
-                      ? ` — ${selectedIncident.location_label}`
-                      : ""}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedIncident(null)}
-                className="text-xs font-semibold text-slate-600 hover:underline"
-              >
-                Close Panel
+                <RefreshIcon className="h-3.5 w-3.5 text-[#64748B]" />
+                Refresh
               </button>
             </div>
 
-            <p className="whitespace-pre-wrap text-sm text-slate-800">
-              {selectedIncident.description}
-            </p>
-
-            {actionError && (
-              <div role="alert" className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-900">
-                {actionError}
-              </div>
-            )}
-            {actionSuccess && (
-              <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-900">
-                {actionSuccess}
-              </div>
-            )}
-
-            <div className="grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs md:grid-cols-2">
-              <div className="space-y-3">
-                <label htmlFor="admin-note" className="block font-semibold text-slate-800">
-                  Tourist-Visible Response Note (Optional)
-                </label>
-                <textarea
-                  id="admin-note"
-                  rows={2}
-                  maxLength={1000}
-                  value={responseNote}
-                  onChange={(e) => setResponseNote(e.target.value)}
-                  placeholder="Enter response instructions or status update note visible to tourist..."
-                  className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900"
+            <div className="mt-4 flex flex-wrap gap-2">
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setPage(1);
+                  setSearchQuery(searchInput);
+                }}
+                className="flex flex-1 gap-2 min-w-[200px]"
+              >
+                <input
+                  type="text"
+                  value={searchInput}
+                  onChange={(e) => setSearchInput(e.target.value)}
+                  placeholder="Search reference or title..."
+                  className="w-full rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] px-3 py-1.5 text-xs text-[#172B2A]"
                 />
-
-                {nextValidStatus ? (
-                  <button
-                    type="button"
-                    disabled={actionBusy}
-                    onClick={() => handleAdvanceStatus(nextValidStatus)}
-                    className="rounded-lg bg-teal-700 px-4 py-2 font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-                  >
-                    {actionBusy
-                      ? "Updating..."
-                      : `Advance Status to "${nextValidStatus}"`}
-                  </button>
-                ) : (
-                  <p className="font-semibold text-emerald-800">
-                    Incident is Resolved (final workflow state).
-                  </p>
-                )}
-              </div>
-
-              <form onSubmit={handlePriorityUpdate} className="space-y-3">
-                <label htmlFor="admin-priority" className="block font-semibold text-slate-800">
-                  Adjust Incident Priority
-                </label>
-                <select
-                  id="admin-priority"
-                  value={priorityDraft}
-                  onChange={(e) => setPriorityDraft(e.target.value)}
-                  className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900"
-                >
-                  {INCIDENT_PRIORITIES.map((pri) => (
-                    <option key={pri} value={pri}>
-                      {pri}
-                    </option>
-                  ))}
-                </select>
                 <button
                   type="submit"
-                  disabled={actionBusy}
-                  className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-800 hover:bg-slate-100 disabled:opacity-60"
+                  className="rounded-xl bg-[#124C46] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0E3B36]"
                 >
-                  Update Priority
+                  Search
                 </button>
               </form>
+
+              <select
+                aria-label="Filter by status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-[#E2E8E5] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#172B2A]"
+              >
+                <option value="">All Statuses</option>
+                {INCIDENT_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by priority"
+                value={priorityFilter}
+                onChange={(e) => {
+                  setPriorityFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-[#E2E8E5] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#172B2A]"
+              >
+                <option value="">All Priorities</option>
+                {INCIDENT_PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                aria-label="Filter by category"
+                value={categoryFilter}
+                onChange={(e) => {
+                  setCategoryFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="rounded-xl border border-[#E2E8E5] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#172B2A]"
+              >
+                <option value="">All Categories</option>
+                {INCIDENT_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {selectedHasCoords && (
-              <div>
-                <h3 className="mb-2 text-sm font-semibold text-slate-900">
-                  Incident Coordinate Snapshot
-                </h3>
-                <LeafletMap
-                  position={{
-                    latitude: selectedIncident.latitude,
-                    longitude: selectedIncident.longitude,
-                    accuracy_m: selectedIncident.accuracy_m,
-                  }}
-                  mode={selectedIncident.location_source === "simulation" ? "simulation" : "live"}
-                  viewTarget={{
-                    center: [selectedIncident.latitude, selectedIncident.longitude],
-                    zoom: ACTIVE_LOCATION_ZOOM,
-                  }}
-                  focusTrigger={selectedIncident.id}
-                  heightClass="h-[260px] sm:h-[300px]"
-                />
+            {loadError && <div className="mt-4"><ErrorState message={loadError} onRetry={() => loadSummaryAndList()} /></div>}
+            {loading && <div className="mt-4"><LoadingState message="Loading incidents..." /></div>}
+
+            {!loading && !loadError && (
+              <div className="mt-4 overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E2E8E5] text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                      <th className="py-2 pr-3">Report</th>
+                      <th className="py-2 pr-3">Status</th>
+                      <th className="py-2 pr-3">Priority</th>
+                      <th className="py-2 text-right">Time</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E8E5]">
+                    {listData.items.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="py-6 text-center text-[#64748B]">
+                          No matching incidents found.
+                        </td>
+                      </tr>
+                    ) : (
+                      listData.items.map((inc) => (
+                        <tr
+                          key={inc.id}
+                          onClick={() => selectIncident(inc.id)}
+                          className={`cursor-pointer transition ${
+                            selectedIncident?.id === inc.id
+                              ? "bg-[#E6EEE9]/60"
+                              : "hover:bg-[#F7F8F5]"
+                          }`}
+                        >
+                          <td className="py-3 pr-3">
+                            <p className="font-semibold text-[#172B2A]">
+                              {inc.is_sos && (
+                                <span className="mr-1.5 rounded bg-rose-50 px-1.5 py-0.5 text-[10px] font-bold text-[#C62838]">
+                                  SOS
+                                </span>
+                              )}
+                              {inc.title}
+                            </p>
+                            <p className="font-mono text-[11px] text-[#64748B]">
+                              {inc.incident_ref} · {inc.category}
+                            </p>
+                          </td>
+                          <td className="py-3 pr-3">
+                            <StatusPill tone={getStatusTone(inc.status)}>{inc.status}</StatusPill>
+                          </td>
+                          <td className="py-3 pr-3">
+                            <StatusPill tone={getPriorityTone(inc.priority)}>
+                              {inc.priority}
+                            </StatusPill>
+                          </td>
+                          <td className="py-3 text-right text-[#64748B]">
+                            {new Date(inc.created_at).toLocaleDateString()}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+
+                {totalPages > 1 && (
+                  <div className="mt-4 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => p - 1)}
+                      className="rounded-xl border border-[#E2E8E5] px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Previous
+                    </button>
+                    <span className="text-xs text-[#64748B]">
+                      Page {page} of {totalPages}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={page >= totalPages}
+                      onClick={() => setPage((p) => p + 1)}
+                      className="rounded-xl border border-[#E2E8E5] px-3 py-1 text-xs font-semibold disabled:opacity-50"
+                    >
+                      Next
+                    </button>
+                  </div>
+                )}
               </div>
             )}
+          </SurfaceCard>
+        </div>
 
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900">Status History Timeline</h3>
-              <ol className="mt-3 space-y-2.5 border-l-2 border-slate-200 pl-4 text-xs">
-                {(selectedIncident.history || []).map((entry) => (
-                  <li key={entry.id}>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeStyle(
-                          entry.new_status,
-                        )}`}
-                      >
-                        {entry.previous_status
-                          ? `${entry.previous_status} → ${entry.new_status}`
-                          : entry.new_status}
-                      </span>
-                      <span className="text-slate-500">
-                        {new Date(entry.created_at).toLocaleString()}
-                      </span>
-                      {entry.actor_name && (
-                        <span className="text-slate-700">
-                          by <strong>{entry.actor_name}</strong>
-                        </span>
-                      )}
-                    </div>
-                    {entry.note && <p className="mt-1 text-slate-800">{entry.note}</p>}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </section>
-        )
-      )}
-    </main>
+        {/* Selected Incident Actions */}
+        <div className="lg:col-span-5">
+          <SurfaceCard padding="p-5">
+            {detailLoading ? (
+              <LoadingState message="Loading report details..." />
+            ) : !selectedIncident ? (
+              <div className="py-12 text-center text-xs text-[#64748B]">
+                Select any incident from the queue to review details, update priority, or advance
+                its status.
+              </div>
+            ) : (
+              <div className="space-y-4 text-xs">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="font-mono text-[11px] font-semibold text-[#64748B]">
+                      {selectedIncident.incident_ref}
+                    </p>
+                    <h3 className="mt-0.5 text-base font-bold text-[#172B2A]">
+                      {selectedIncident.title}
+                    </h3>
+                    <p className="text-[#64748B]">{selectedIncident.category}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <StatusPill tone={getStatusTone(selectedIncident.status)}>
+                      {selectedIncident.status}
+                    </StatusPill>
+                    <StatusPill tone={getPriorityTone(selectedIncident.priority)}>
+                      {selectedIncident.priority}
+                    </StatusPill>
+                  </div>
+                </div>
+
+                <p className="rounded-xl bg-[#F7F8F5] p-3 text-[#172B2A]">
+                  {selectedIncident.description || "No additional description provided."}
+                </p>
+
+                <p className="text-[#64748B]">
+                  Location:{" "}
+                  <strong className="text-[#172B2A]">
+                    {selectedHasCoords
+                      ? `${selectedIncident.latitude.toFixed(4)}, ${selectedIncident.longitude.toFixed(4)} (${formatLocationSourceLabel(
+                          selectedIncident.location_source,
+                        )})`
+                      : selectedIncident.location_label || "Not provided"}
+                  </strong>
+                </p>
+
+                {selectedHasCoords && (
+                  <LeafletMap
+                    position={{
+                      latitude: selectedIncident.latitude,
+                      longitude: selectedIncident.longitude,
+                      accuracy_m: selectedIncident.accuracy_m,
+                    }}
+                    mode={selectedIncident.location_source === "simulation" ? "simulation" : "live"}
+                    viewTarget={{
+                      center: [selectedIncident.latitude, selectedIncident.longitude],
+                      zoom: ACTIVE_LOCATION_ZOOM,
+                    }}
+                    focusTrigger={selectedIncident.id}
+                    heightClass="h-[200px]"
+                  />
+                )}
+
+                {actionError && (
+                  <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[#C62838]">
+                    {actionError}
+                  </div>
+                )}
+                {actionSuccess && (
+                  <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[#15803D]">
+                    {actionSuccess}
+                  </div>
+                )}
+
+                <div className="space-y-3 border-t border-[#E2E8E5] pt-4">
+                  <div>
+                    <label htmlFor="admin-note" className="block font-semibold text-[#172B2A]">
+                      Response Note (Optional)
+                    </label>
+                    <textarea
+                      id="admin-note"
+                      rows={2}
+                      value={responseNote}
+                      onChange={(e) => setResponseNote(e.target.value)}
+                      placeholder="Add an update for the tourist..."
+                      className="mt-1 w-full rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-xs text-[#172B2A]"
+                    />
+                  </div>
+
+                  {nextValidStatus && (
+                    <button
+                      type="button"
+                      disabled={actionBusy}
+                      onClick={() => handleAdvanceStatus(nextValidStatus)}
+                      className="w-full rounded-xl bg-[#124C46] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0E3B36] disabled:opacity-60"
+                    >
+                      Advance Status to {nextValidStatus}
+                    </button>
+                  )}
+
+                  <form onSubmit={handlePriorityUpdate} className="flex items-center gap-2">
+                    <select
+                      aria-label="Update priority"
+                      value={priorityDraft}
+                      onChange={(e) => setPriorityDraft(e.target.value)}
+                      className="flex-1 rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-xs font-semibold text-[#172B2A]"
+                    >
+                      {INCIDENT_PRIORITIES.map((p) => (
+                        <option key={p} value={p}>
+                          Priority: {p}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="submit"
+                      disabled={actionBusy}
+                      className="rounded-xl border border-[#E2E8E5] bg-white px-3.5 py-2 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
+                    >
+                      Save Priority
+                    </button>
+                  </form>
+                </div>
+              </div>
+            )}
+          </SurfaceCard>
+        </div>
+      </div>
+    </div>
   );
 }

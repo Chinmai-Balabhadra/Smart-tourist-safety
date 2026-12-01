@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-
 import ErrorState from "../components/ErrorState";
 import LeafletMap from "../components/LeafletMap";
 import LoadingState from "../components/LoadingState";
+import { StatusPill, SurfaceCard } from "../components/ui/Primitives";
 import {
   createAdminGeofence,
   extractErrorMessage,
@@ -25,13 +25,19 @@ const INITIAL_FORM = {
   polygon_vertices: [],
 };
 
+function getZoneTone(gf) {
+  if (gf.zone_category === "restricted" || gf.severity === "high") return "emergency";
+  if (gf.zone_category === "caution" || gf.severity === "moderate") return "warning";
+  return "primary";
+}
+
 export default function AdminGeofencesPage() {
   const [geofences, setGeofences] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
 
   const [filterType, setFilterType] = useState("");
-  const [filterStatus, setFilterStatus] = useState("all"); // all | active | inactive
+  const [filterStatus, setFilterStatus] = useState("all");
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [creating, setCreating] = useState(false);
@@ -56,7 +62,7 @@ export default function AdminGeofencesPage() {
     });
     if (!res.ok) {
       if (res.status !== 401) {
-        setLoadError(extractErrorMessage(res, "Unable to fetch geofences."));
+        setLoadError(extractErrorMessage(res, "Unable to fetch safety zones."));
       }
       setLoading(false);
       return;
@@ -126,11 +132,11 @@ export default function AdminGeofencesPage() {
     setCreating(false);
 
     if (!res.ok) {
-      setFormError(extractErrorMessage(res, "Unable to create geofence."));
+      setFormError(extractErrorMessage(res, "Unable to create safety zone."));
       return;
     }
 
-    setFormSuccess(`Geofence "${res.data.name}" created cleanly.`);
+    setFormSuccess(`Safety zone "${res.data.name}" created.`);
     setForm((prev) => ({
       ...INITIAL_FORM,
       geofence_type: prev.geofence_type,
@@ -144,7 +150,7 @@ export default function AdminGeofencesPage() {
     const res = await updateAdminGeofence(gf.id, { is_active: !gf.is_active });
     setUpdating(false);
     if (!res.ok) {
-      setFormError(extractErrorMessage(res, "Unable to update geofence status."));
+      setFormError(extractErrorMessage(res, "Unable to update safety zone status."));
       return;
     }
     await loadGeofences();
@@ -185,13 +191,13 @@ export default function AdminGeofencesPage() {
     setUpdating(false);
 
     if (!res.ok) {
-      setFormError(extractErrorMessage(res, "Unable to update geofence details."));
+      setFormError(extractErrorMessage(res, "Unable to update safety zone details."));
       return;
     }
 
     setEditingId(null);
     setEditForm(null);
-    setFormSuccess(`Geofence "${res.data.name}" updated.`);
+    setFormSuccess(`Safety zone "${res.data.name}" updated.`);
     await loadGeofences();
   };
 
@@ -221,397 +227,206 @@ export default function AdminGeofencesPage() {
     form.geofence_type === "polygon" ? form.polygon_vertices : null;
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
-      <header className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-          Administrator Geofence Console
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">
-          Circular &amp; Polygon Geofence Management
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Create PostGIS-validated demonstration geofences, inspect boundaries on the interactive map,
-          edit details, and activate or deactivate zones without erasing historical event integrity.
-        </p>
-      </header>
-
-      {formError && (
-        <div
-          role="alert"
-          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900"
-        >
-          {formError}
+    <div className="space-y-6">
+      <div className="grid gap-6 lg:grid-cols-12">
+        {/* Map Column */}
+        <div className="lg:col-span-7">
+          <SurfaceCard padding="p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-[#172B2A]">Safety Zones Map</h2>
+              <span className="text-xs text-[#64748B]">
+                Click map to set {form.geofence_type === "circle" ? "zone center" : "polygon vertex"}
+              </span>
+            </div>
+            <LeafletMap
+              geofences={geofences}
+              viewTarget={viewTarget}
+              focusTrigger={focusTrigger}
+              clickable
+              onMapClick={handleMapClick}
+              previewCircle={previewCircle}
+              previewPolygonVertices={previewPolygonVertices}
+              heightClass="h-[380px] sm:h-[460px]"
+            />
+          </SurfaceCard>
         </div>
-      )}
-      {formSuccess && (
-        <div
-          role="status"
-          className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900"
-        >
-          {formSuccess}
-        </div>
-      )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <section className="space-y-3 lg:col-span-2">
-          <LeafletMap
-            geofences={geofences}
-            viewTarget={viewTarget}
-            focusTrigger={focusTrigger}
-            clickable
-            onMapClick={handleMapClick}
-            previewCircle={previewCircle}
-            previewPolygonVertices={previewPolygonVertices}
-          />
-          <p className="text-xs text-slate-600">
-            Map interaction:{" "}
-            {form.geofence_type === "circle"
-              ? "Click anywhere on the map to set the circular zone center."
-              : `Click multiple points on the map to add polygon vertices (${form.polygon_vertices.length} selected).`}
-          </p>
-        </section>
-
-        <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <h2 className="text-base font-semibold text-slate-900">Create Geofence</h2>
-          <form onSubmit={handleCreateSubmit} className="mt-4 space-y-3 text-xs">
-            <div>
-              <label htmlFor="gf-type" className="block font-medium text-slate-700">
-                Zone Type
-              </label>
-              <select
-                id="gf-type"
-                value={form.geofence_type}
-                onChange={(e) =>
-                  setForm((prev) => ({
-                    ...prev,
-                    geofence_type: e.target.value,
-                    polygon_vertices: [],
-                  }))
-                }
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900"
-              >
-                <option value="circle">Circular Geofence</option>
-                <option value="polygon">Polygon Geofence</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="gf-name" className="block font-medium text-slate-700">
-                Zone Name
-              </label>
-              <input
-                id="gf-name"
-                type="text"
-                required
-                minLength={3}
-                maxLength={150}
-                value={form.name}
-                onChange={(e) => setForm((prev) => ({ ...prev, name: e.target.value }))}
-                placeholder="e.g., [DEMO] Shimla Ridge Advisory Circle"
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
+        {/* Create Safety Zone Form */}
+        <div className="lg:col-span-5">
+          <SurfaceCard padding="p-5">
+            <h2 className="text-base font-bold text-[#172B2A]">Create Safety Zone</h2>
+            <form onSubmit={handleCreateSubmit} className="mt-4 space-y-3 text-xs">
               <div>
-                <label htmlFor="gf-category" className="block font-medium text-slate-700">
-                  Category
-                </label>
-                <select
-                  id="gf-category"
-                  value={form.zone_category}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, zone_category: e.target.value }))
-                  }
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-slate-900"
-                >
-                  <option value="demonstration">Demonstration</option>
-                  <option value="caution">Caution</option>
-                  <option value="restricted">Restricted</option>
-                  <option value="advisory">Advisory</option>
-                </select>
+                <label className="block font-semibold text-[#172B2A]">Zone Name</label>
+                <input
+                  type="text"
+                  required
+                  value={form.name}
+                  onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                  placeholder="e.g., Mall Road Caution Zone"
+                  className="mt-1 w-full rounded-xl border border-[#E2E8E5] px-3 py-2 text-xs"
+                />
               </div>
-              <div>
-                <label htmlFor="gf-severity" className="block font-medium text-slate-700">
-                  Severity
-                </label>
-                <select
-                  id="gf-severity"
-                  value={form.severity}
-                  onChange={(e) => setForm((prev) => ({ ...prev, severity: e.target.value }))}
-                  className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-2 text-slate-900"
-                >
-                  <option value="low">Low</option>
-                  <option value="moderate">Moderate</option>
-                  <option value="high">High</option>
-                </select>
-              </div>
-            </div>
 
-            {form.geofence_type === "circle" ? (
-              <>
-                <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-[#172B2A]">Shape</label>
+                  <select
+                    value={form.geofence_type}
+                    onChange={(e) => setForm((p) => ({ ...p, geofence_type: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-[#E2E8E5] bg-white px-2.5 py-2 text-xs"
+                  >
+                    <option value="circle">Circular Zone</option>
+                    <option value="polygon">Polygon Zone</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#172B2A]">Category</label>
+                  <select
+                    value={form.zone_category}
+                    onChange={(e) => setForm((p) => ({ ...p, zone_category: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-[#E2E8E5] bg-white px-2.5 py-2 text-xs"
+                  >
+                    <option value="demonstration">Demonstration</option>
+                    <option value="advisory">Advisory</option>
+                    <option value="caution">Caution</option>
+                    <option value="restricted">Restricted</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-[#172B2A]">Severity</label>
+                  <select
+                    value={form.severity}
+                    onChange={(e) => setForm((p) => ({ ...p, severity: e.target.value }))}
+                    className="mt-1 w-full rounded-xl border border-[#E2E8E5] bg-white px-2.5 py-2 text-xs"
+                  >
+                    <option value="low">Low</option>
+                    <option value="moderate">Moderate</option>
+                    <option value="high">High</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#172B2A]">Destination Label</label>
+                  <input
+                    type="text"
+                    value={form.destination_label}
+                    onChange={(e) => setForm((p) => ({ ...p, destination_label: e.target.value }))}
+                    placeholder="e.g., Manali"
+                    className="mt-1 w-full rounded-xl border border-[#E2E8E5] px-3 py-2 text-xs"
+                  />
+                </div>
+              </div>
+
+              {form.geofence_type === "circle" ? (
+                <div className="grid grid-cols-3 gap-2">
                   <div>
-                    <label htmlFor="gf-lat" className="block font-medium text-slate-700">
-                      Center Lat
-                    </label>
+                    <label className="block font-semibold text-[#172B2A]">Lat</label>
                     <input
-                      id="gf-lat"
                       type="number"
                       step="any"
                       value={form.center_lat}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, center_lat: e.target.value }))
-                      }
-                      className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-slate-900"
+                      onChange={(e) => setForm((p) => ({ ...p, center_lat: e.target.value }))}
+                      className="mt-1 w-full rounded-xl border border-[#E2E8E5] px-2.5 py-1.5 text-xs"
                     />
                   </div>
                   <div>
-                    <label htmlFor="gf-lon" className="block font-medium text-slate-700">
-                      Center Lon
-                    </label>
+                    <label className="block font-semibold text-[#172B2A]">Lon</label>
                     <input
-                      id="gf-lon"
                       type="number"
                       step="any"
                       value={form.center_lon}
-                      onChange={(e) =>
-                        setForm((prev) => ({ ...prev, center_lon: e.target.value }))
-                      }
-                      className="mt-1 block w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-slate-900"
+                      onChange={(e) => setForm((p) => ({ ...p, center_lon: e.target.value }))}
+                      className="mt-1 w-full rounded-xl border border-[#E2E8E5] px-2.5 py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-[#172B2A]">Radius (m)</label>
+                    <input
+                      type="number"
+                      value={form.radius_m}
+                      onChange={(e) => setForm((p) => ({ ...p, radius_m: e.target.value }))}
+                      className="mt-1 w-full rounded-xl border border-[#E2E8E5] px-2.5 py-1.5 text-xs"
                     />
                   </div>
                 </div>
-                <div>
-                  <label htmlFor="gf-radius" className="block font-medium text-slate-700">
-                    Radius (metres, 1–50000)
-                  </label>
-                  <input
-                    id="gf-radius"
-                    type="number"
-                    min={1}
-                    max={50000}
-                    step="any"
-                    value={form.radius_m}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, radius_m: e.target.value }))
-                    }
-                    className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-slate-900"
-                  />
+              ) : (
+                <div className="rounded-xl bg-[#F7F8F5] p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="font-semibold text-[#172B2A]">
+                      Polygon Vertices ({form.polygon_vertices.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setForm((p) => ({ ...p, polygon_vertices: [] }))}
+                      className="font-semibold text-[#C62838] hover:underline"
+                    >
+                      Clear Vertices
+                    </button>
+                  </div>
+                  <p className="mt-1 text-[11px] text-[#64748B]">
+                    Click at least 3 points on the map to define the polygon boundary.
+                  </p>
                 </div>
-              </>
-            ) : (
-              <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3">
-                <p className="font-medium text-slate-800">
-                  Selected Vertices: {form.polygon_vertices.length} (minimum 3)
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        polygon_vertices: prev.polygon_vertices.slice(0, -1),
-                      }))
-                    }
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-semibold text-slate-700 hover:bg-slate-100"
-                  >
-                    Undo Vertex
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setForm((prev) => ({ ...prev, polygon_vertices: [] }))
-                    }
-                    className="rounded border border-slate-300 bg-white px-2.5 py-1 font-semibold text-rose-700 hover:bg-rose-50"
-                  >
-                    Clear Vertices
-                  </button>
-                </div>
-              </div>
-            )}
+              )}
 
-            <div>
-              <label htmlFor="gf-dest" className="block font-medium text-slate-700">
-                Destination Label (Optional)
-              </label>
-              <input
-                id="gf-dest"
-                type="text"
-                maxLength={120}
-                value={form.destination_label}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, destination_label: e.target.value }))
-                }
-                placeholder="e.g., Manali (Demo)"
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-slate-900"
-              />
-            </div>
-
-            <div>
-              <label htmlFor="gf-desc" className="block font-medium text-slate-700">
-                Description
-              </label>
-              <textarea
-                id="gf-desc"
-                rows={2}
-                maxLength={1000}
-                value={form.description}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, description: e.target.value }))
-                }
-                placeholder="Illustrative description for demonstration zone..."
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-1.5 text-slate-900"
-              />
-            </div>
-
-            <label className="flex items-center gap-2 text-slate-700">
-              <input
-                type="checkbox"
-                checked={form.is_demo}
-                onChange={(e) =>
-                  setForm((prev) => ({ ...prev, is_demo: e.target.checked }))
-                }
-                className="h-4 w-4 rounded border-slate-300 text-teal-700"
-              />
-              <span>Label as Demonstration Data</span>
-            </label>
-
-            <button
-              type="submit"
-              disabled={creating}
-              className="w-full rounded-lg bg-teal-700 px-4 py-2.5 text-xs font-semibold text-white hover:bg-teal-800 disabled:opacity-60"
-            >
-              {creating ? "Creating Geofence..." : "Create Geofence"}
-            </button>
-          </form>
-        </section>
-      </div>
-
-      {editingId && editForm && (
-        <section className="rounded-2xl border border-teal-300 bg-teal-50/40 p-5 shadow-sm">
-          <div className="flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">
-              Edit Geofence #{editingId}
-            </h2>
-            <button
-              type="button"
-              onClick={() => {
-                setEditingId(null);
-                setEditForm(null);
-              }}
-              className="text-xs font-semibold text-slate-600 hover:underline"
-            >
-              Cancel
-            </button>
-          </div>
-          <form onSubmit={handleSaveEdit} className="mt-4 grid gap-3 text-xs sm:grid-cols-3">
-            <div>
-              <label className="block font-medium text-slate-700">Name</label>
-              <input
-                type="text"
-                required
-                minLength={3}
-                value={editForm.name}
-                onChange={(e) => setEditForm((prev) => ({ ...prev, name: e.target.value }))}
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5"
-              />
-            </div>
-            <div>
-              <label className="block font-medium text-slate-700">Category</label>
-              <select
-                value={editForm.zone_category}
-                onChange={(e) =>
-                  setEditForm((prev) => ({ ...prev, zone_category: e.target.value }))
-                }
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5"
-              >
-                <option value="demonstration">Demonstration</option>
-                <option value="caution">Caution</option>
-                <option value="restricted">Restricted</option>
-                <option value="advisory">Advisory</option>
-              </select>
-            </div>
-            <div>
-              <label className="block font-medium text-slate-700">Severity</label>
-              <select
-                value={editForm.severity}
-                onChange={(e) =>
-                  setEditForm((prev) => ({ ...prev, severity: e.target.value }))
-                }
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5"
-              >
-                <option value="low">Low</option>
-                <option value="moderate">Moderate</option>
-                <option value="high">High</option>
-              </select>
-            </div>
-            {editForm.geofence_type === "circle" && (
               <div>
-                <label className="block font-medium text-slate-700">Radius (m)</label>
-                <input
-                  type="number"
-                  min={1}
-                  max={50000}
-                  value={editForm.radius_m}
-                  onChange={(e) =>
-                    setEditForm((prev) => ({ ...prev, radius_m: e.target.value }))
-                  }
-                  className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+                <label className="block font-semibold text-[#172B2A]">Description</label>
+                <textarea
+                  rows={2}
+                  value={form.description}
+                  onChange={(e) => setForm((p) => ({ ...p, description: e.target.value }))}
+                  className="mt-1 w-full rounded-xl border border-[#E2E8E5] px-3 py-2 text-xs"
                 />
               </div>
-            )}
-            <div className="sm:col-span-2">
-              <label className="block font-medium text-slate-700">Description</label>
-              <input
-                type="text"
-                value={editForm.description}
-                onChange={(e) =>
-                  setEditForm((prev) => ({ ...prev, description: e.target.value }))
-                }
-                className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5"
-              />
-            </div>
-            <div className="flex items-end sm:col-span-3">
+
+              {formError && (
+                <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 p-3 text-[#C62838]">
+                  {formError}
+                </div>
+              )}
+              {formSuccess && (
+                <div role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-[#15803D]">
+                  {formSuccess}
+                </div>
+              )}
+
               <button
                 type="submit"
-                disabled={updating}
-                className="rounded-lg bg-slate-900 px-4 py-2 font-semibold text-white hover:bg-slate-800"
+                disabled={creating}
+                className="w-full rounded-xl bg-[#124C46] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#0E3B36] disabled:opacity-60"
               >
-                {updating ? "Saving..." : "Save Changes"}
+                {creating ? "Creating..." : "Create Safety Zone"}
               </button>
-            </div>
-          </form>
-        </section>
-      )}
+            </form>
+          </SurfaceCard>
+        </div>
+      </div>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      {/* Configured Safety Zones List */}
+      <SurfaceCard>
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">
-              Configured Geofences ({geofences.length})
-            </h2>
-            <p className="text-xs text-slate-500">
-              Deactivation preserves historical geofence event logs without producing synthetic boundary events.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap gap-2 text-xs">
+          <h2 className="text-base font-bold text-[#172B2A]">
+            Configured Safety Zones ({geofences.length})
+          </h2>
+          <div className="flex flex-wrap gap-2">
             <select
-              aria-label="Filter by zone type"
+              aria-label="Filter by shape"
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-800"
+              className="rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A]"
             >
-              <option value="">All Types</option>
-              <option value="circle">Circle Only</option>
-              <option value="polygon">Polygon Only</option>
+              <option value="">All Shapes</option>
+              <option value="circle">Circle</option>
+              <option value="polygon">Polygon</option>
             </select>
             <select
-              aria-label="Filter by active status"
+              aria-label="Filter by status"
               value={filterStatus}
               onChange={(e) => setFilterStatus(e.target.value)}
-              className="rounded-lg border border-slate-300 px-3 py-1.5 text-slate-800"
+              className="rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A]"
             >
               <option value="all">All Statuses</option>
               <option value="active">Active Only</option>
@@ -620,93 +435,115 @@ export default function AdminGeofencesPage() {
           </div>
         </div>
 
-        {loading ? (
-          <div className="mt-4">
-            <LoadingState message="Loading configured geofences..." />
-          </div>
-        ) : loadError ? (
-          <div className="mt-4">
-            <ErrorState title="Could not load geofences" message={loadError} onRetry={loadGeofences} />
-          </div>
-        ) : (
-          <div className="mt-4 overflow-x-auto">
-            <table className="min-w-full divide-y divide-slate-200 text-left text-xs">
-              <thead className="bg-slate-50 text-[11px] font-semibold uppercase text-slate-600">
-                <tr>
-                  <th className="px-3 py-2.5">Name</th>
-                  <th className="px-3 py-2.5">Type</th>
-                  <th className="px-3 py-2.5">Category / Severity</th>
-                  <th className="px-3 py-2.5">Status</th>
-                  <th className="px-3 py-2.5">Updated</th>
-                  <th className="px-3 py-2.5">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200">
-                {geofences.map((gf) => (
-                  <tr key={gf.id}>
-                    <td className="px-3 py-3">
+        {loadError && <div className="mt-4"><ErrorState message={loadError} onRetry={loadGeofences} /></div>}
+        {loading && <div className="mt-4"><LoadingState message="Loading safety zones..." /></div>}
+
+        {!loading && !loadError && (
+          <div className="mt-4 space-y-3">
+            {geofences.map((gf) => (
+              <div
+                key={gf.id}
+                className="rounded-xl border border-[#E2E8E5] p-4 text-xs"
+              >
+                {editingId === gf.id && editForm ? (
+                  <form onSubmit={handleSaveEdit} className="space-y-3">
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      <input
+                        type="text"
+                        value={editForm.name}
+                        onChange={(e) => setEditForm((p) => ({ ...p, name: e.target.value }))}
+                        className="rounded-xl border border-[#E2E8E5] px-3 py-1.5"
+                      />
+                      <select
+                        value={editForm.zone_category}
+                        onChange={(e) =>
+                          setEditForm((p) => ({ ...p, zone_category: e.target.value }))
+                        }
+                        className="rounded-xl border border-[#E2E8E5] bg-white px-2.5 py-1.5"
+                      >
+                        <option value="demonstration">Demonstration</option>
+                        <option value="advisory">Advisory</option>
+                        <option value="caution">Caution</option>
+                        <option value="restricted">Restricted</option>
+                      </select>
+                      <select
+                        value={editForm.severity}
+                        onChange={(e) => setEditForm((p) => ({ ...p, severity: e.target.value }))}
+                        className="rounded-xl border border-[#E2E8E5] bg-white px-2.5 py-1.5"
+                      >
+                        <option value="low">Low</option>
+                        <option value="moderate">Moderate</option>
+                        <option value="high">High</option>
+                      </select>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setEditingId(null)}
+                        className="rounded-xl border border-[#E2E8E5] px-3 py-1.5 font-semibold"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={updating}
+                        className="rounded-xl bg-[#124C46] px-3.5 py-1.5 font-semibold text-white"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-bold text-[#172B2A]">{gf.name}</span>
+                        <StatusPill tone={getZoneTone(gf)}>
+                          {gf.zone_category} · {gf.severity}
+                        </StatusPill>
+                        <StatusPill tone={gf.is_active ? "success" : "neutral"}>
+                          {gf.is_active ? "Active" : "Inactive"}
+                        </StatusPill>
+                      </div>
+                      <p className="text-[#64748B]">
+                        {gf.geofence_type === "circle"
+                          ? `Circle · ${gf.radius_m} m radius`
+                          : `Polygon · ${gf.polygon_vertices?.length || 0} vertices`}
+                        {gf.destination_label ? ` · ${gf.destination_label}` : ""}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         onClick={() => focusGeofenceOnMap(gf)}
-                        className="text-left font-semibold text-teal-800 hover:underline"
+                        className="rounded-xl border border-[#E2E8E5] px-3 py-1.5 font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
                       >
-                        {gf.name}
+                        Focus
                       </button>
-                      {gf.destination_label && (
-                        <p className="text-[11px] text-slate-500">{gf.destination_label}</p>
-                      )}
-                    </td>
-                    <td className="px-3 py-3 capitalize text-slate-700">
-                      {gf.geofence_type}
-                      {gf.radius_m ? ` (${Math.round(gf.radius_m)} m)` : ""}
-                    </td>
-                    <td className="px-3 py-3 capitalize text-slate-700">
-                      {gf.zone_category} &bull; {gf.severity}
-                    </td>
-                    <td className="px-3 py-3">
-                      <span
-                        className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                          gf.is_active
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-slate-200 text-slate-700"
-                        }`}
+                      <button
+                        type="button"
+                        onClick={() => startEdit(gf)}
+                        className="rounded-xl border border-[#E2E8E5] px-3 py-1.5 font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
                       >
-                        {gf.is_active ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-                    <td className="px-3 py-3 text-slate-600">
-                      {new Date(gf.updated_at).toLocaleString()}
-                    </td>
-                    <td className="px-3 py-3">
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => startEdit(gf)}
-                          className="rounded border border-slate-300 px-2.5 py-1 font-medium text-slate-700 hover:bg-slate-50"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          disabled={updating}
-                          onClick={() => handleToggleActive(gf)}
-                          className={`rounded px-2.5 py-1 font-medium ${
-                            gf.is_active
-                              ? "border border-rose-300 text-rose-700 hover:bg-rose-50"
-                              : "border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
-                          }`}
-                        >
-                          {gf.is_active ? "Deactivate" : "Activate"}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        disabled={updating}
+                        onClick={() => handleToggleActive(gf)}
+                        className="rounded-xl bg-[#E6EEE9] px-3 py-1.5 font-semibold text-[#124C46] hover:bg-[#d5e5dc]"
+                      >
+                        {gf.is_active ? "Deactivate" : "Activate"}
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         )}
-      </section>
-    </main>
+      </SurfaceCard>
+    </div>
   );
 }

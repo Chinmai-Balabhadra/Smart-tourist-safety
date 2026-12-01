@@ -1,1 +1,48 @@
 @import "tailwindcss";
+
+@theme {
+  --font-sans: "Manrope", "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+  --color-forest: #124C46;
+  --color-forest-hover: #0E3B36;
+  --color-sage: #E6EEE9;
+  --color-canvas: #F7F8F5;
+  --color-surface: #FFFFFF;
+  --color-ink: #172B2A;
+  --color-muted: #64748B;
+  --color-line: #E2E8E5;
+  --color-emergency: #C62838;
+  --color-emergency-hover: #A51E2C;
+  --color-warning: #D97706;
+  --color-success: #15803D;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color: #172B2A;
+    background-color: #F7F8F5;
+  }
+
+  /* Accessible keyboard focus ring */
+  :focus-visible {
+    outline: 2px solid #124C46;
+    outline-offset: 2px;
+  }
+}
+
+/* Keep Leaflet map panes and controls below app drawers, modals, and dropdowns */
+.leaflet-container {
+  z-index: 0;
+  font-family: var(--font-sans);
+}
+.leaflet-top,
+.leaflet-bottom {
+  z-index: 400;
+}
+.leaflet-pane {
+  z-index: 200;
+}
+.leaflet-popup-pane {
+  z-index: 450;
+}

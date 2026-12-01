@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
-
+import { Link } from "react-router-dom";
 import ErrorState from "../components/ErrorState";
 import LoadingState from "../components/LoadingState";
+import { StatusPill, SurfaceCard } from "../components/ui/Primitives";
 import { useAuth } from "../context/AuthContext";
 import { extractErrorMessage, fetchOwnProfile, updateOwnProfile } from "../services/api";
 
@@ -21,7 +22,7 @@ export default function ProfilePage() {
     const res = await fetchOwnProfile();
     if (!res.ok) {
       if (res.status !== 401) {
-        setLoadError(extractErrorMessage(res, "Unable to load profile details."));
+        setLoadError(extractErrorMessage(res, "Unable to load account details."));
       }
       setLoading(false);
       return;
@@ -52,79 +53,67 @@ export default function ProfilePage() {
     setSaving(false);
 
     if (!res.ok) {
-      setSaveError(extractErrorMessage(res, "Unable to update profile."));
+      setSaveError(extractErrorMessage(res, "Unable to update account."));
       return;
     }
 
     setProfile(res.data);
     setFullName(res.data.full_name);
     setUser(res.data);
-    setSaveSuccess("Profile updated successfully.");
+    setSaveSuccess("Account details updated successfully.");
   }
 
   if (loading) {
-    return (
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-        <LoadingState message="Loading account profile..." />
-      </main>
-    );
+    return <LoadingState message="Loading account details..." />;
   }
 
   if (loadError) {
-    return (
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-        <ErrorState
-          title="Could not load profile"
-          message={loadError}
-          onRetry={loadProfile}
-        />
-      </main>
-    );
+    return <ErrorState title="Could not load account" message={loadError} onRetry={loadProfile} />;
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-      <div className="mb-6">
-        <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-          Account Management
-        </p>
-        <h1 className="mt-1 text-2xl font-bold text-slate-900">My Profile</h1>
-        <p className="mt-1 text-sm text-slate-600">
-          View your account metadata and update your permitted profile details. Role and email
-          remain system-managed.
-        </p>
-      </div>
+    <div className="mx-auto max-w-3xl space-y-6">
+      <SurfaceCard>
+        <div className="mb-6">
+          <h2 className="text-lg font-bold text-[#172B2A]">Account Details</h2>
+          <p className="mt-1 text-xs text-[#64748B]">
+            Update your display name. Email and role are managed by the system.
+          </p>
+        </div>
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <dl className="grid gap-4 border-b border-slate-200 pb-6 sm:grid-cols-2">
+        <dl className="grid gap-4 rounded-2xl bg-[#F7F8F5] p-4 sm:grid-cols-2">
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Email</dt>
-            <dd className="mt-1 text-sm font-medium text-slate-900">{profile.email}</dd>
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+              Email
+            </dt>
+            <dd className="mt-1 text-sm font-semibold text-[#172B2A]">{profile.email}</dd>
           </div>
 
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">Role</dt>
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
+              Role
+            </dt>
             <dd className="mt-1">
-              <span className="inline-flex items-center rounded-full bg-teal-50 px-2.5 py-0.5 text-xs font-semibold capitalize text-teal-800 border border-teal-200">
+              <StatusPill tone="primary" className="capitalize">
                 {profile.role}
-              </span>
+              </StatusPill>
             </dd>
           </div>
 
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
               Account Status
             </dt>
-            <dd className="mt-1 text-sm text-slate-700">
+            <dd className="mt-1 text-sm text-[#172B2A]">
               {profile.is_active ? "Active" : "Disabled"}
             </dd>
           </div>
 
           <div>
-            <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
+            <dt className="text-[11px] font-semibold uppercase tracking-wide text-[#64748B]">
               Last Updated
             </dt>
-            <dd className="mt-1 text-sm text-slate-700">
+            <dd className="mt-1 text-sm text-[#172B2A]">
               {new Date(profile.updated_at).toLocaleString()}
             </dd>
           </div>
@@ -132,7 +121,7 @@ export default function ProfilePage() {
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <div>
-            <label htmlFor="profile-full-name" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="profile-full-name" className="block text-sm font-semibold text-[#172B2A]">
               Full Name
             </label>
             <input
@@ -144,14 +133,14 @@ export default function ProfilePage() {
               maxLength={150}
               value={fullName}
               onChange={(event) => setFullName(event.target.value)}
-              className="mt-1.5 block w-full rounded-lg border border-slate-300 px-3.5 py-2 text-sm text-slate-900 shadow-sm focus:border-teal-600 focus:outline-none focus:ring-2 focus:ring-teal-500/20"
+              className="mt-1.5 block w-full rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] px-3.5 py-2.5 text-sm text-[#172B2A] focus:border-[#124C46] focus:bg-white focus:outline-none"
             />
           </div>
 
           {saveError && (
             <div
               role="alert"
-              className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
+              className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-[#C62838]"
             >
               {saveError}
             </div>
@@ -160,23 +149,29 @@ export default function ProfilePage() {
           {saveSuccess && (
             <div
               role="status"
-              className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
+              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-[#15803D]"
             >
               {saveSuccess}
             </div>
           )}
 
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <Link
+              to="/system-status"
+              className="text-xs font-semibold text-[#124C46] hover:underline"
+            >
+              View System Status &rarr;
+            </Link>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center rounded-lg bg-teal-700 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-teal-800 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex items-center rounded-xl bg-[#124C46] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#0E3B36] disabled:opacity-60"
             >
-              {saving ? "Saving Changes..." : "Save Changes"}
+              {saving ? "Saving..." : "Save Changes"}
             </button>
           </div>
         </form>
-      </section>
-    </main>
+      </SurfaceCard>
+    </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-
+import { RefreshIcon } from "../components/Icons";
 import StatusCard from "../components/StatusCard";
 import { API_BASE_URL, fetchBackendHealth, fetchDatabaseHealth } from "../services/api";
 import {
@@ -56,18 +56,15 @@ export default function SystemStatusPage() {
   }, [runHealthChecks]);
 
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-      <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-teal-700">
-            Module 2 &amp; 3 Infrastructure Diagnostics
-          </p>
-          <h1 className="mt-1 text-2xl font-bold text-slate-900">
-            System Connectivity &amp; Health Status
-          </h1>
-          <p className="mt-1 text-sm text-slate-600">
-            Live status verification for the React frontend, FastAPI backend, PostgreSQL database,
-            and PostGIS spatial extension.
+          <h2 className="text-lg font-bold text-[#172B2A]">
+            System Connectivity &amp; Diagnostics
+          </h2>
+          <p className="mt-1 text-xs text-[#64748B]">
+            Live health verification for the frontend, FastAPI backend, and PostgreSQL + PostGIS
+            database.
           </p>
         </div>
 
@@ -75,8 +72,9 @@ export default function SystemStatusPage() {
           type="button"
           onClick={runHealthChecks}
           disabled={checking}
-          className="inline-flex items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#124C46] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#0E3B36] disabled:opacity-60"
         >
+          <RefreshIcon className="h-3.5 w-3.5" />
           {checking ? "Refreshing..." : "Refresh Status"}
         </button>
       </div>
@@ -110,6 +108,6 @@ export default function SystemStatusPage() {
           meta={databaseStatus.meta}
         />
       </div>
-    </main>
+    </div>
   );
 }

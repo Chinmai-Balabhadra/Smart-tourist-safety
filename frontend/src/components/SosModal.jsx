@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-
 import { extractErrorMessage, submitSosIncident } from "../services/api";
 import {
   buildIncidentLocationFields,
   formatLocationSourceLabel,
   generateIdempotencyKey,
-  getStatusBadgeStyle,
   INCIDENT_CATEGORIES,
   interpretIncidentSubmissionResult,
   isSessionPositionStale,
   OFFICIAL_EMERGENCY_NOTICE,
   validateIncidentSubmission,
 } from "../utils/incidents";
+import { AlertTriangleIcon, ShieldCheckIcon, XIcon } from "./Icons";
+import { StatusPill } from "./ui/Primitives";
 
 export default function SosModal({
   sessionPosition = null,
@@ -150,28 +150,26 @@ export default function SosModal({
         aria-label="Open Emergency SOS Demonstration Dialog"
         className={
           buttonClassName ||
-          "inline-flex items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-rose-800 focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2"
+          "inline-flex min-h-[42px] items-center justify-center gap-2 rounded-xl bg-[#C62838] px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-[#A51E2C] focus:outline-none focus:ring-2 focus:ring-[#C62838] focus:ring-offset-2"
         }
       >
-        <span aria-hidden="true">&#9888;</span>
+        <AlertTriangleIcon className="h-4 w-4" />
         SOS Emergency (Demo)
       </button>
 
       {open && (
         <div
-          className="fixed inset-0 z-[1000] flex items-center justify-center bg-slate-950/60 p-4"
+          className="fixed inset-0 z-[1300] flex items-center justify-center bg-[#172B2A]/60 p-4 backdrop-blur-[1px]"
           role="dialog"
           aria-modal="true"
           aria-labelledby="sos-dialog-title"
         >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-rose-200 bg-white p-6 shadow-xl">
+          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-[#E2E8E5] bg-white p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <span className="inline-flex items-center rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-bold uppercase text-rose-800">
-                  Internal Academic SOS Prototype
-                </span>
-                <h2 id="sos-dialog-title" className="mt-2 text-xl font-bold text-slate-900">
-                  Emergency Incident Reporting
+                <StatusPill tone="emergency">Academic Demonstration Only</StatusPill>
+                <h2 id="sos-dialog-title" className="mt-2 text-xl font-bold text-[#172B2A]">
+                  Emergency Incident Report
                 </h2>
               </div>
               {!submitting && (
@@ -179,65 +177,60 @@ export default function SosModal({
                   type="button"
                   onClick={() => setOpen(false)}
                   aria-label="Close SOS dialog"
-                  className="rounded-md px-2 py-1 text-sm font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                  className="rounded-xl p-1.5 text-[#64748B] hover:bg-[#F7F8F5] hover:text-[#172B2A]"
                 >
-                  &times;
+                  <XIcon className="h-5 w-5" />
                 </button>
               )}
             </div>
 
-            <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950">
-              <p className="font-semibold">{OFFICIAL_EMERGENCY_NOTICE}</p>
-              <p className="mt-1">
-                For real emergencies in India, dial official emergency number{" "}
-                <strong className="text-rose-800">112</strong>.
+            <div className="mt-3 rounded-xl border border-rose-200 bg-rose-50/80 p-3.5 text-xs text-[#172B2A]">
+              <p className="font-semibold text-[#C62838]">
+                For real emergencies in India, dial <strong>112</strong> immediately.
               </p>
+              <p className="mt-1 text-[#64748B]">{OFFICIAL_EMERGENCY_NOTICE}</p>
             </div>
 
             {submittedIncident ? (
               <div className="mt-5 space-y-4">
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">
-                  <p className="font-bold">Internal Incident Recorded Successfully</p>
-                  <p className="mt-1 text-xs">
-                    This prototype record is now visible to the administrator queue. Real emergency
-                    services were not contacted or dispatched.
-                  </p>
+                <div className="flex items-start gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-xs text-[#172B2A]">
+                  <ShieldCheckIcon className="h-5 w-5 shrink-0 text-[#15803D]" />
+                  <div>
+                    <p className="font-bold text-[#15803D]">Demo Incident Recorded Internally</p>
+                    <p className="mt-1 text-[#64748B]">
+                      Your report has been saved to the academic prototype queue. No real
+                      emergency responders have been contacted or dispatched.
+                    </p>
+                  </div>
                 </div>
 
-                <dl className="grid gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-2">
+                <dl className="grid gap-3 rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] p-4 text-xs sm:grid-cols-2">
                   <div>
-                    <dt className="text-slate-500">Incident Reference</dt>
-                    <dd className="mt-0.5 font-mono font-bold text-slate-900">
+                    <dt className="text-[#64748B]">Incident Reference</dt>
+                    <dd className="mt-0.5 font-mono font-bold text-[#172B2A]">
                       {submittedIncident.incident_ref}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Status</dt>
+                    <dt className="text-[#64748B]">Status</dt>
                     <dd className="mt-0.5">
-                      <span
-                        className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getStatusBadgeStyle(
-                          submittedIncident.status,
-                        )}`}
-                      >
-                        {submittedIncident.status}
-                      </span>
+                      <StatusPill tone="warning">{submittedIncident.status}</StatusPill>
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Submitted At</dt>
-                    <dd className="mt-0.5 text-slate-800">
+                    <dt className="text-[#64748B]">Submitted At</dt>
+                    <dd className="mt-0.5 text-[#172B2A]">
                       {new Date(submittedIncident.created_at).toLocaleString()}
                     </dd>
                   </div>
                   <div>
-                    <dt className="text-slate-500">Attached Location</dt>
-                    <dd className="mt-0.5 text-slate-800">
-                      {submittedIncident.latitude !== null &&
-                      submittedIncident.longitude !== null
-                        ? `${submittedIncident.latitude.toFixed(5)}, ${submittedIncident.longitude.toFixed(5)} (${formatLocationSourceLabel(
+                    <dt className="text-[#64748B]">Attached Location</dt>
+                    <dd className="mt-0.5 text-[#172B2A]">
+                      {submittedIncident.latitude !== null && submittedIncident.longitude !== null
+                        ? `${submittedIncident.latitude.toFixed(4)}, ${submittedIncident.longitude.toFixed(4)} (${formatLocationSourceLabel(
                             submittedIncident.location_source,
                           )})`
-                        : `${submittedIncident.location_label || "Location Not Provided"}`}
+                        : submittedIncident.location_label || "Not provided"}
                     </dd>
                   </div>
                 </dl>
@@ -246,30 +239,31 @@ export default function SosModal({
                   <button
                     type="button"
                     onClick={() => setOpen(false)}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="rounded-xl border border-[#E2E8E5] bg-white px-4 py-2 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
                   >
                     Close
                   </button>
                   <Link
                     to={`/tourist/incidents/${submittedIncident.id}`}
                     onClick={() => setOpen(false)}
-                    className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                    className="rounded-xl bg-[#124C46] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E3B36]"
                   >
-                    View Incident
+                    View Report Status
                   </Link>
                 </div>
               </div>
             ) : (
-              <form onSubmit={handleConfirmSos} className="mt-4 space-y-4 text-xs">
+              <form onSubmit={handleConfirmSos} className="mt-5 space-y-4 text-xs">
+                {/* Step 1: Select emergency category */}
                 <div>
-                  <label htmlFor="sos-category" className="block font-semibold text-slate-700">
-                    Incident Category
+                  <label htmlFor="sos-category" className="block font-bold text-[#172B2A]">
+                    1. Select emergency category
                   </label>
                   <select
                     id="sos-category"
                     value={category}
                     onChange={(e) => setCategory(e.target.value)}
-                    className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900"
+                    className="mt-1.5 block w-full rounded-xl border border-[#E2E8E5] bg-white px-3 py-2.5 text-sm text-[#172B2A]"
                   >
                     {INCIDENT_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -279,9 +273,10 @@ export default function SosModal({
                   </select>
                 </div>
 
+                {/* Step 2: Provide incident details */}
                 <div>
-                  <label htmlFor="sos-desc" className="block font-semibold text-slate-700">
-                    Short Description (Optional)
+                  <label htmlFor="sos-desc" className="block font-bold text-[#172B2A]">
+                    2. Provide incident details (optional)
                   </label>
                   <textarea
                     id="sos-desc"
@@ -289,69 +284,58 @@ export default function SosModal({
                     maxLength={2000}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="Briefly describe the demonstration emergency context..."
-                    className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-slate-900"
+                    placeholder="Briefly describe the situation for this demonstration..."
+                    className="mt-1.5 block w-full rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-sm text-[#172B2A]"
                   />
                 </div>
 
-                <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                  <label htmlFor="sos-loc-mode" className="block font-semibold text-slate-800">
-                    Location Attachment &amp; Provenance
+                {/* Step 3: Review optional location attachment */}
+                <div className="space-y-2.5 rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] p-3.5">
+                  <label htmlFor="sos-loc-mode" className="block font-bold text-[#172B2A]">
+                    3. Review optional location attachment
                   </label>
                   <select
                     id="sos-loc-mode"
                     value={attachmentMode}
                     onChange={(e) => setAttachmentMode(e.target.value)}
-                    className="block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-slate-900"
+                    className="block w-full rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-xs font-medium text-[#172B2A]"
                   >
                     {hasSessionCoords && (
                       <option value="session">
-                        Attach Current{" "}
-                        {sessionMode === "simulation" ? "Simulated Demo" : "Live GPS"} Position (
+                        Attach {sessionMode === "simulation" ? "Simulated" : "Live GPS"} Location (
                         {sessionPosition.latitude.toFixed(4)}, {sessionPosition.longitude.toFixed(4)})
                       </option>
                     )}
-                    <option value="none">Submit Without Location (Location Not Provided)</option>
-                    <option value="manual_text">Enter Manual Location Description</option>
-                    <option value="manual_coordinates">Enter Manual Coordinates</option>
+                    <option value="none">Do not attach location</option>
+                    <option value="manual_text">Enter location description</option>
+                    <option value="manual_coordinates">Enter coordinates manually</option>
                   </select>
 
                   {attachmentMode === "session" && hasSessionCoords && (
-                    <div className="space-y-2 pt-1 text-slate-700">
-                      <p>
-                        Source:{" "}
-                        <strong>
-                          {sessionMode === "simulation"
-                            ? "Simulated Demonstration Coordinates"
-                            : "Live Browser GPS"}
-                        </strong>{" "}
-                        {typeof sessionPosition.accuracy_m === "number" &&
-                          `(Accuracy: ±${Math.round(sessionPosition.accuracy_m)} m)`}
-                      </p>
+                    <div className="space-y-2 pt-1 text-[#172B2A]">
                       {sessionMode !== "simulation" && (
-                        <label className="flex items-start gap-2">
+                        <label className="flex items-start gap-2 cursor-pointer">
                           <input
                             type="checkbox"
                             checked={liveConsentGiven}
                             onChange={(e) => setLiveConsentGiven(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 rounded border-slate-300 text-rose-700"
+                            className="mt-0.5 h-3.5 w-3.5 accent-[#124C46]"
                           />
                           <span>
-                            I consent to attach this live coordinate snapshot to my incident report.
+                            I consent to attach my live GPS coordinates to this demo report.
                           </span>
                         </label>
                       )}
                       {positionIsStale && (
-                        <label className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-2 text-amber-950">
+                        <label className="flex items-start gap-2 text-[#D97706] cursor-pointer">
                           <input
                             type="checkbox"
                             checked={staleConfirmed}
                             onChange={(e) => setStaleConfirmed(e.target.checked)}
-                            className="mt-0.5 h-4 w-4 rounded border-amber-400 text-amber-700"
+                            className="mt-0.5 h-3.5 w-3.5 accent-[#D97706]"
                           />
                           <span>
-                            Warning: This GPS reading is over 5 minutes old. Confirm attaching stale
-                            coordinates anyway.
+                            My last GPS fix is older than 5 minutes — confirm attaching it anyway.
                           </span>
                         </label>
                       )}
@@ -363,28 +347,28 @@ export default function SosModal({
                       type="text"
                       value={manualText}
                       onChange={(e) => setManualText(e.target.value)}
-                      placeholder="e.g., Near Mall Road Taxi Stand, Manali"
-                      className="mt-1 block w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5"
+                      placeholder="e.g., Near Mall Road, Manali"
+                      className="w-full rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-xs text-[#172B2A]"
                     />
                   )}
 
                   {attachmentMode === "manual_coordinates" && (
-                    <div className="mt-1 grid grid-cols-2 gap-2">
+                    <div className="grid grid-cols-2 gap-2">
                       <input
                         type="number"
                         step="any"
                         value={manualLat}
                         onChange={(e) => setManualLat(e.target.value)}
-                        placeholder="Latitude (-90..90)"
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                        placeholder="Latitude"
+                        className="rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-xs text-[#172B2A]"
                       />
                       <input
                         type="number"
                         step="any"
                         value={manualLon}
                         onChange={(e) => setManualLon(e.target.value)}
-                        placeholder="Longitude (-180..180)"
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5"
+                        placeholder="Longitude"
+                        className="rounded-xl border border-[#E2E8E5] bg-white px-3 py-2 text-xs text-[#172B2A]"
                       />
                     </div>
                   )}
@@ -393,35 +377,32 @@ export default function SosModal({
                 {errorMsg && (
                   <div
                     role="alert"
-                    className={`rounded-lg border px-3.5 py-2.5 ${
+                    className={`rounded-xl border p-3 text-xs ${
                       uncertainOutcome
-                        ? "border-amber-300 bg-amber-50 text-amber-950"
-                        : "border-rose-200 bg-rose-50 text-rose-900"
+                        ? "border-amber-200 bg-amber-50 text-[#D97706]"
+                        : "border-rose-200 bg-rose-50 text-[#C62838]"
                     }`}
                   >
                     {errorMsg}
                   </div>
                 )}
 
-                <div className="flex flex-wrap justify-end gap-2.5 pt-2">
+                {/* Step 4: Submit demo incident */}
+                <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2">
                   <button
                     type="button"
                     disabled={submitting}
                     onClick={() => setOpen(false)}
-                    className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                    className="rounded-xl border border-[#E2E8E5] bg-white px-4 py-2.5 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
                   >
                     Cancel
                   </button>
                   <button
                     type="submit"
                     disabled={submitting}
-                    className="rounded-lg bg-rose-700 px-4 py-2 font-bold text-white shadow-sm hover:bg-rose-800 disabled:opacity-60"
+                    className="rounded-xl bg-[#C62838] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#A51E2C] disabled:opacity-60"
                   >
-                    {submitting
-                      ? "Submitting SOS..."
-                      : uncertainOutcome
-                        ? "Retry / Reconcile SOS"
-                        : "Confirm SOS"}
+                    {submitting ? "Submitting..." : "4. Submit Demo Incident"}
                   </button>
                 </div>
               </form>
