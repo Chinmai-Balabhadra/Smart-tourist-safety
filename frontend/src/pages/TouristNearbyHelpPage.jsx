@@ -1,30 +1,27 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import DestinationSearchBox from "../components/DestinationSearchBox";
 import FacilitiesPanel from "../components/FacilitiesPanel";
-import { ChevronDownIcon, MapPinIcon } from "../components/Icons";
+import { MapPinIcon } from "../components/Icons";
 import LeafletMap from "../components/LeafletMap";
 import { StatusPill, SurfaceCard } from "../components/ui/Primitives";
 import { useLocationContext } from "../context/LocationContext";
 import {
   extractErrorMessage,
   fetchActiveGeofences,
-  fetchCurrentLocationSession,
   fetchNearbyFacilities,
 } from "../services/api";
-import {
-  DEMO_DESTINATION_PRESETS,
-  filterFacilitiesByCategory,
-  isRequestLatest,
-} from "../utils/safety";
+import { filterFacilitiesByCategory, isRequestLatest } from "../utils/safety";
 
 export default function TouristNearbyHelpPage() {
-  const { locationCtx } = useLocationContext();
+  const {
+    locationCtx,
+    gpsLoading,
+    gpsError,
+    selectSearchedDestination,
+    requestConsentedGps,
+  } = useLocationContext();
 
   const [geofences, setGeofences] = useState([]);
-  const [locationContext, setLocationContext] = useState(null);
-  const [demoPickerOpen, setDemoPickerOpen] = useState(false);
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsError, setGpsError] = useState("");
-
   const [facilitiesRes, setFacilitiesRes] = useState(null);
   const [facilitiesLoading, setFacilitiesLoading] = useState(false);
   const [facilitiesError, setFacilitiesError] = useState("");
@@ -35,6 +32,8 @@ export default function TouristNearbyHelpPage() {
   const [focusTrigger, setFocusTrigger] = useState(0);
 
   const facilitiesSeqRef = useRef(0);
+  const geofencesSeqRef = useRef(0);
+  const lastQueriedKeyRef = useRef("");
 
   const loadFacilitiesForCoords = useCallback(
     async (lat, lon, radiusM, refresh = false, allowDemoFallback = false) => {
@@ -66,98 +65,52 @@ export default function TouristNearbyHelpPage() {
   );
 
   useEffect(() => {
-    let active = true;
-    Promise.all([fetchCurrentLocationSession(), fetchActiveGeofences()]).then(
-      ([sessRes, gfRes]) => {
-        if (!active) return;
-        if (gfRes.ok && gfRes.data?.items) {
-          setGeofences(gfRes.data.items);
-        }
-
-        const sess = sessRes.ok ? sessRes.data?.session : null;
-        if (
-          locationCtx &&
-          typeof locationCtx.latitude === "number" &&
-          typeof locationCtx.longitude === "number"
-        ) {
-          const ctx = {
-            latitude: locationCtx.latitude,
-            longitude: locationCtx.longitude,
-            destinationLabel: locationCtx.destination_label,
-            isDemo: Boolean(locationCtx.is_demo),
-          };
-          setLocationContext(ctx);
-          setViewTarget({ center: [ctx.latitude, ctx.longitude], zoom: 14 });
-          setFocusTrigger((n) => n + 1);
-          loadFacilitiesForCoords(ctx.latitude, ctx.longitude, facilityRadiusM, false);
-        } else if (
-          sess &&
-          typeof sess.latest_latitude === "number" &&
-          typeof sess.latest_longitude === "number"
-        ) {
-          const isSim = sess.mode === "simulation";
-          const ctx = {
-            latitude: sess.latest_latitude,
-            longitude: sess.latest_longitude,
-            destinationLabel: isSim ? "Active Simulated Location" : "Live GPS Location",
-            isDemo: isSim,
-          };
-          setLocationContext(ctx);
-          setViewTarget({ center: [ctx.latitude, ctx.longitude], zoom: 14 });
-          setFocusTrigger((n) => n + 1);
-          loadFacilitiesForCoords(ctx.latitude, ctx.longitude, facilityRadiusM, false);
-        }
-      },
-    );
-    return () => {
-      active = false;
-    };
-  }, [locationCtx, facilityRadiusM, loadFacilitiesForCoords]);
-
-  const applyLocation = (ctx) => {
-    setGpsError("");
-    setLocationContext(ctx);
-    setViewTarget({ center: [ctx.latitude, ctx.longitude], zoom: 14 });
-    setFocusTrigger((n) => n + 1);
-    loadFacilitiesForCoords(ctx.latitude, ctx.longitude, facilityRadiusM, false);
-  };
-
-  const handleCaptureBrowserGps = () => {
-    setGpsError("");
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsError("Browser geolocation is unavailable. Select a demo destination instead.");
-      return;
+    const seq = ++geofencesSeqRef.current;
+    setGeofences([]);
+    if (
+      !locationCtx ||
+      locationCtx.is_demo ||
+      typeof locationCtx.latitude !== "number" ||
+      typeof locationCtx.longitude !== "number"
+    ) {
+      return undefined;
     }
-    setGpsLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        setGpsLoading(false);
-        const { latitude, longitude, accuracy } = pos.coords;
-        applyLocation({
-          latitude,
-          longitude,
-          accuracyM: accuracy,
-          destinationLabel: `Live GPS (${latitude.toFixed(4)}, ${longitude.toFixed(4)})`,
-          isDemo: false,
-        });
-      },
-      (err) => {
-        setGpsLoading(false);
-        setGpsError(err?.message || "GPS permission denied or unavailable.");
-      },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 },
-    );
-  };
+    fetchActiveGeofences({
+      lat: locationCtx.latitude,
+      lon: locationCtx.longitude,
+      radiusM: 50000,
+      isDemo: false,
+      limit: 60,
+    }).then((gfRes) => {
+      if (!isRequestLatest(seq, geofencesSeqRef.current)) return;
+      if (gfRes.ok && gfRes.data?.items) {
+        setGeofences(gfRes.data.items.filter((g) => !g.is_demo));
+      }
+    });
+    return undefined;
+  }, [locationCtx]);
+
+  useEffect(() => {
+    if (
+      locationCtx &&
+      typeof locationCtx.latitude === "number" &&
+      typeof locationCtx.longitude === "number"
+    ) {
+      const nextKey = `${locationCtx.latitude.toFixed(4)},${locationCtx.longitude.toFixed(4)},${facilityRadiusM}`;
+      if (lastQueriedKeyRef.current === nextKey) return;
+      lastQueriedKeyRef.current = nextKey;
+
+      setFacilitiesRes(null);
+      setViewTarget({ center: [locationCtx.latitude, locationCtx.longitude], zoom: 13 });
+      setFocusTrigger((n) => n + 1);
+      loadFacilitiesForCoords(locationCtx.latitude, locationCtx.longitude, facilityRadiusM, false);
+    }
+  }, [locationCtx, facilityRadiusM, loadFacilitiesForCoords]);
 
   const handleRadiusChange = (nextRadius) => {
     setFacilityRadiusM(nextRadius);
-    if (locationContext) {
-      loadFacilitiesForCoords(
-        locationContext.latitude,
-        locationContext.longitude,
-        nextRadius,
-        false,
-      );
+    if (locationCtx) {
+      loadFacilitiesForCoords(locationCtx.latitude, locationCtx.longitude, nextRadius, false);
     }
   };
 
@@ -170,77 +123,56 @@ export default function TouristNearbyHelpPage() {
     <div className="space-y-6">
       {/* Location Selector */}
       <SurfaceCard padding="p-5">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
-              Search Area
-            </p>
-            {locationContext ? (
-              <div className="flex flex-wrap items-center gap-2">
-                <MapPinIcon className="h-4 w-4 text-[#124C46]" />
-                <span className="text-sm font-semibold text-[#172B2A]">
-                  {locationContext.destinationLabel}
-                </span>
-                <StatusPill tone={locationContext.isDemo ? "warning" : "success"}>
-                  {locationContext.isDemo ? "Simulated" : "Live GPS"}
-                </StatusPill>
-              </div>
-            ) : (
-              <p className="text-sm text-[#64748B]">
-                Choose your current location or a demo destination to find nearby hospitals and
-                police stations.
+        <div className="space-y-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="space-y-1">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+                Search Area
               </p>
-            )}
-            {gpsError && <p className="text-xs font-medium text-[#C62838]">{gpsError}</p>}
-          </div>
+              {locationCtx ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  <MapPinIcon className="h-4 w-4 text-[#124C46]" />
+                  <span className="text-sm font-semibold text-[#172B2A]">
+                    {locationCtx.destination_label}
+                  </span>
+                  <StatusPill
+                    tone={
+                      locationCtx.is_demo
+                        ? "warning"
+                        : locationCtx.selection_kind === "live_gps"
+                          ? "success"
+                          : "primary"
+                    }
+                  >
+                    {locationCtx.is_demo
+                      ? "Simulated (Academic Demo)"
+                      : locationCtx.selection_kind === "live_gps"
+                        ? "Live GPS"
+                        : "Selected Destination"}
+                  </StatusPill>
+                </div>
+              ) : (
+                <p className="text-sm text-[#64748B]">
+                  Search any destination across India or share your live GPS to find nearby
+                  hospitals and police stations.
+                </p>
+              )}
+              {gpsError && <p className="text-xs font-medium text-[#C62838]">{gpsError}</p>}
+            </div>
 
-          <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleCaptureBrowserGps}
+              onClick={requestConsentedGps}
               disabled={gpsLoading}
-              className="inline-flex min-h-[40px] items-center gap-2 rounded-xl bg-[#124C46] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E3B36] disabled:opacity-60"
+              className="inline-flex min-h-[40px] shrink-0 items-center gap-2 rounded-xl bg-[#124C46] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E3B36] disabled:opacity-60"
             >
               <MapPinIcon className="h-4 w-4" />
               {gpsLoading ? "Locating..." : "Use my current location"}
             </button>
-            <button
-              type="button"
-              onClick={() => setDemoPickerOpen((v) => !v)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E2E8E5] bg-white px-3.5 py-2 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
-            >
-              Demo destination
-              <ChevronDownIcon
-                className={`h-3.5 w-3.5 text-[#64748B] transition-transform ${
-                  demoPickerOpen ? "rotate-180" : ""
-                }`}
-              />
-            </button>
           </div>
-        </div>
 
-        {demoPickerOpen && (
-          <div className="mt-4 flex flex-wrap gap-2 border-t border-[#E2E8E5] pt-4">
-            {DEMO_DESTINATION_PRESETS.map((preset) => (
-              <button
-                key={preset.id}
-                type="button"
-                onClick={() => {
-                  applyLocation({
-                    latitude: preset.latitude,
-                    longitude: preset.longitude,
-                    destinationLabel: preset.label,
-                    isDemo: true,
-                  });
-                  setDemoPickerOpen(false);
-                }}
-                className="rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] px-3 py-2 text-xs font-semibold text-[#172B2A] hover:bg-[#E6EEE9]"
-              >
-                {preset.label}
-              </button>
-            ))}
-          </div>
-        )}
+          <DestinationSearchBox compact onSelectDestination={selectSearchedDestination} />
+        </div>
       </SurfaceCard>
 
       {/* Facilities List + Map */}
@@ -250,25 +182,25 @@ export default function TouristNearbyHelpPage() {
             facilitiesResponse={facilitiesRes}
             loading={facilitiesLoading}
             error={facilitiesError}
-            hasCoordinates={Boolean(locationContext)}
+            hasCoordinates={Boolean(locationCtx)}
             radiusM={facilityRadiusM}
             category={facilityCategory}
             onRadiusChange={handleRadiusChange}
             onCategoryChange={setFacilityCategory}
             onRefresh={() =>
-              locationContext &&
+              locationCtx &&
               loadFacilitiesForCoords(
-                locationContext.latitude,
-                locationContext.longitude,
+                locationCtx.latitude,
+                locationCtx.longitude,
                 facilityRadiusM,
                 true,
               )
             }
             onLoadDemoFallback={() =>
-              locationContext &&
+              locationCtx &&
               loadFacilitiesForCoords(
-                locationContext.latitude,
-                locationContext.longitude,
+                locationCtx.latitude,
+                locationCtx.longitude,
                 facilityRadiusM,
                 false,
                 true,
@@ -288,24 +220,35 @@ export default function TouristNearbyHelpPage() {
               geofences={geofences}
               facilities={visibleFacilities}
               searchRadiusOverlay={
-                locationContext
+                locationCtx
                   ? {
-                      latitude: locationContext.latitude,
-                      longitude: locationContext.longitude,
+                      latitude: locationCtx.latitude,
+                      longitude: locationCtx.longitude,
                       radius_m: facilityRadiusM,
                     }
                   : null
               }
               position={
-                locationContext
+                locationCtx
                   ? {
-                      latitude: locationContext.latitude,
-                      longitude: locationContext.longitude,
-                      accuracy_m: locationContext.accuracyM,
+                      latitude: locationCtx.latitude,
+                      longitude: locationCtx.longitude,
+                      accuracy_m: locationCtx.accuracy_m,
                     }
                   : null
               }
-              mode={locationContext?.isDemo ? "simulation" : "live"}
+              mode={locationCtx?.is_demo ? "simulation" : "live"}
+              positionType={
+                locationCtx?.is_demo
+                  ? "simulation"
+                  : locationCtx?.selection_kind === "live_gps"
+                    ? "gps"
+                    : locationCtx?.selection_kind === "map_point"
+                      ? "map"
+                      : "searched"
+              }
+              positionLabel={locationCtx?.destination_label || ""}
+              legendMode={locationCtx?.is_demo ? "demo" : "explore"}
               viewTarget={viewTarget}
               focusTrigger={focusTrigger}
               heightClass="h-[380px] sm:h-[460px]"

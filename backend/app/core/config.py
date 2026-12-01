@@ -104,7 +104,7 @@ class Settings(BaseSettings):
     def overpass_fallback_urls_list(self) -> list[str]:
         """Return the fallback URL list split from the comma-separated string."""
         return [u.strip() for u in self.overpass_fallback_urls.split(",") if u.strip()]
-    facilities_cache_ttl_seconds: int = Field(default=1800, alias="FACILITIES_CACHE_TTL_SECONDS")
+    facilities_cache_ttl_seconds: int = Field(default=900, alias="FACILITIES_CACHE_TTL_SECONDS")
     facilities_default_radius_meters: int = Field(
         default=5000,
         alias="FACILITIES_DEFAULT_RADIUS_METERS",
@@ -113,6 +113,17 @@ class Settings(BaseSettings):
         default=10000,
         alias="FACILITIES_MAX_RADIUS_METERS",
     )
+
+    # Module 11: NDMA Sachet CAP real-world alert synchronization
+    sachet_rss_url: str = Field(
+        default="https://sachet.ndma.gov.in/cap_public_website/rss/rss_india.xml",
+        alias="SACHET_RSS_URL",
+    )
+    sachet_sync_enabled: bool = Field(default=True, alias="SACHET_SYNC_ENABLED")
+    sachet_auto_sync_enabled: bool = Field(default=True, alias="SACHET_AUTO_SYNC_ENABLED")
+    sachet_sync_interval_seconds: int = Field(default=900, alias="SACHET_SYNC_INTERVAL_SECONDS")
+    sachet_request_timeout_seconds: float = Field(default=12.0, alias="SACHET_REQUEST_TIMEOUT_SECONDS")
+    sachet_max_alerts_per_sync: int = Field(default=20, alias="SACHET_MAX_ALERTS_PER_SYNC")
 
     # Module 7 — Gemini AI & RAG Configuration
     gemini_api_key: str = Field(default="", alias="GEMINI_API_KEY")

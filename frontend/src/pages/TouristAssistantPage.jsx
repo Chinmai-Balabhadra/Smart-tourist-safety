@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import ChatInput from "../components/ChatInput";
 import ChatMessage from "../components/ChatMessage";
-import { ChevronDownIcon, MapPinIcon, RefreshIcon, SparklesIcon } from "../components/Icons";
+import DestinationSearchBox from "../components/DestinationSearchBox";
+import { MapPinIcon, RefreshIcon, SparklesIcon } from "../components/Icons";
 import { StatusPill, SurfaceCard } from "../components/ui/Primitives";
 import { useLocationContext } from "../context/LocationContext";
 import {
@@ -12,7 +13,6 @@ import {
   sendAssistantChat,
 } from "../services/api";
 import { buildBoundedHistory, validateChatQuestion } from "../utils/assistant";
-import { DEMO_DESTINATIONS } from "../utils/geolocation";
 
 const SUGGESTED_QUESTIONS = [
   "What safety precautions should I take here?",
@@ -38,13 +38,13 @@ export default function TouristAssistantPage() {
   const [mode, setMode] = useState("agent");
   const [statusData, setStatusData] = useState(null);
   const [agentStatusData, setAgentStatusData] = useState(null);
-  const [demoPickerOpen, setDemoPickerOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const {
     locationCtx,
     gpsLoading,
     gpsError,
-    selectSimulationPreset,
+    selectSearchedDestination,
     requestConsentedGps,
     clearLocation,
   } = useLocationContext();
@@ -249,15 +249,10 @@ export default function TouristAssistantPage() {
 
             <button
               type="button"
-              onClick={() => setDemoPickerOpen((v) => !v)}
+              onClick={() => setSearchOpen((v) => !v)}
               className="inline-flex items-center gap-1 rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
             >
-              Demo Location
-              <ChevronDownIcon
-                className={`h-3.5 w-3.5 text-[#64748B] transition-transform ${
-                  demoPickerOpen ? "rotate-180" : ""
-                }`}
-              />
+              Search Destination
             </button>
 
             <div className="inline-flex rounded-xl bg-[#F7F8F5] p-0.5 border border-[#E2E8E5]">
@@ -298,21 +293,15 @@ export default function TouristAssistantPage() {
           </div>
         </div>
 
-        {demoPickerOpen && (
-          <div className="mt-3 flex flex-wrap gap-2 border-t border-[#E2E8E5] pt-3">
-            {DEMO_DESTINATIONS.map((dest) => (
-              <button
-                key={dest.id}
-                type="button"
-                onClick={() => {
-                  selectSimulationPreset(dest, "insideCircle");
-                  setDemoPickerOpen(false);
-                }}
-                className="rounded-xl border border-[#E2E8E5] bg-[#F7F8F5] px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-[#E6EEE9]"
-              >
-                {dest.label.replace(" (Demo)", "")}
-              </button>
-            ))}
+        {searchOpen && (
+          <div className="mt-3 border-t border-[#E2E8E5] pt-3">
+            <DestinationSearchBox
+              compact
+              onSelectDestination={(item) => {
+                selectSearchedDestination(item);
+                setSearchOpen(false);
+              }}
+            />
           </div>
         )}
       </SurfaceCard>

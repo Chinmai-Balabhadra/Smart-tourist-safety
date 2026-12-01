@@ -109,3 +109,26 @@ class ReverseGeocodeResponse(BaseModel):
     attribution: str
     cached: bool = False
     detail: Optional[str] = None
+
+
+class DestinationSearchResult(BaseModel):
+    display_name: str
+    short_name: str
+    city: Optional[str] = None
+    district: Optional[str] = None
+    state: Optional[str] = None
+    country: Optional[str] = None
+    place_type: Optional[str] = None
+    latitude: float
+    longitude: float
+    osm_type: Optional[str] = None
+    osm_id: Optional[int] = None
+
+
+class DestinationSearchResponse(BaseModel):
+    available: bool
+    query: str
+    results: List[DestinationSearchResult] = Field(default_factory=list)
+    attribution: str
+    cached: bool = False
+    detail: Optional[str] = None

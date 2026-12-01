@@ -149,8 +149,12 @@ export default function AppShellLayout({ children }) {
   const navItems = isAdmin ? ADMIN_NAV : TOURIST_NAV;
   const pageTitle = getPageTitle(location.pathname, user.role);
 
+  // Never auto-attach a searched destination or map point as the user's actual emergency GPS location
   const sessionPos =
-    locationCtx && typeof locationCtx.latitude === "number" && typeof locationCtx.longitude === "number"
+    locationCtx &&
+    (locationCtx.selection_kind === "live_gps" || locationCtx.selection_kind === "simulation") &&
+    typeof locationCtx.latitude === "number" &&
+    typeof locationCtx.longitude === "number"
       ? {
           latitude: locationCtx.latitude,
           longitude: locationCtx.longitude,

@@ -28,7 +28,9 @@ class GeofenceCreateRequest(BaseModel):
 
     name: str = Field(..., min_length=3, max_length=150)
     description: str = Field(default="", max_length=1000)
-    zone_category: Literal["demonstration", "caution", "restricted", "advisory"] = "demonstration"
+    zone_category: Literal[
+        "demonstration", "caution", "restricted", "advisory", "permit_required", "other"
+    ] = "demonstration"
     severity: Literal["low", "moderate", "high"] = "moderate"
     geofence_type: Literal["circle", "polygon"]
     center: Optional[LatLonPoint] = None
@@ -79,7 +81,9 @@ class GeofenceUpdateRequest(BaseModel):
 
     name: Optional[str] = Field(default=None, min_length=3, max_length=150)
     description: Optional[str] = Field(default=None, max_length=1000)
-    zone_category: Optional[Literal["demonstration", "caution", "restricted", "advisory"]] = None
+    zone_category: Optional[
+        Literal["demonstration", "caution", "restricted", "advisory", "permit_required", "other"]
+    ] = None
     severity: Optional[Literal["low", "moderate", "high"]] = None
     radius_m: Optional[float] = Field(default=None, gt=0.0, le=50000.0)
     destination_label: Optional[str] = Field(default=None, max_length=120)
@@ -112,6 +116,28 @@ class GeofencePublic(BaseModel):
     destination_label: Optional[str] = None
     is_demo: bool
     is_active: bool
+    source_name: Optional[str] = None
+    source_url: Optional[str] = None
+    source_dataset: Optional[str] = None
+    source_record_id: Optional[str] = None
+    hazard_type: Optional[str] = None
+    source_severity: Optional[str] = None
+    source_urgency: Optional[str] = None
+    source_certainty: Optional[str] = None
+    source_status: Optional[str] = None
+    restriction_type: Optional[str] = None
+    applicability: Optional[str] = None
+    instructions: Optional[str] = None
+    source_references: Optional[str] = None
+    data_timestamp: Optional[datetime] = None
+    effective_at: Optional[datetime] = None
+    expires_at: Optional[datetime] = None
+    last_synced_at: Optional[datetime] = None
+    is_derived: bool = False
+    is_historical: bool = False
+    contains_point: Optional[bool] = None
+    distance_m: Optional[float] = None
+    relevance: Optional[Literal["contains", "nearby", "viewport"]] = None
     created_by: Optional[int] = None
     created_at: datetime
     updated_at: datetime

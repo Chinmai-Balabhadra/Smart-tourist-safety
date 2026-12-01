@@ -3,9 +3,13 @@ import {
   FACILITY_RADIUS_OPTIONS,
   filterFacilitiesByCategory,
   formatDistanceM,
+  formatTimestampReadable,
 } from "../utils/safety";
 import { HeartPulseIcon, RefreshIcon } from "./Icons";
 import { StatusPill, SurfaceCard } from "./ui/Primitives";
+
+const FRIENDLY_UNAVAILABLE_MSG =
+  "Nearby hospitals and police stations are temporarily unavailable. Please try again.";
 
 export default function FacilitiesPanel({
   facilitiesResponse,
@@ -100,7 +104,7 @@ export default function FacilitiesPanel({
           role="alert"
           className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200 bg-rose-50 p-3.5 text-xs text-[#C62838]"
         >
-          <span>{error}</span>
+          <span>{FRIENDLY_UNAVAILABLE_MSG}</span>
           <button
             type="button"
             onClick={onRefresh}
@@ -112,29 +116,26 @@ export default function FacilitiesPanel({
         </div>
       )}
 
-      {hasCoordinates && loading && !facilitiesResponse && (
-        <div className="mt-4 rounded-xl bg-[#E6EEE9]/50 p-4 text-xs font-medium text-[#124C46]">
+      {hasCoordinates && loading && (
+        <div className="mt-4 flex items-center gap-2 rounded-xl bg-[#E6EEE9]/50 p-4 text-xs font-medium text-[#124C46]">
+          <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-[#124C46] border-t-transparent" />
           Searching OpenStreetMap for nearby hospitals and police stations...
         </div>
       )}
 
-      {facilitiesResponse && !facilitiesResponse.available && (
+      {!loading && facilitiesResponse && !facilitiesResponse.available && (
         <div
           role="status"
           className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-[#172B2A]"
         >
-          <p className="font-semibold">Live facility lookup is currently unavailable</p>
-          <p className="text-[#64748B]">
-            {facilitiesResponse.detail ||
-              "OpenStreetMap Overpass API could not be reached. Please try again or view demonstration fallback facilities."}
-          </p>
+          <p className="font-semibold text-[#D97706]">{FRIENDLY_UNAVAILABLE_MSG}</p>
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
               onClick={onRefresh}
               className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A] hover:bg-amber-100"
             >
-              Retry Live Lookup
+              Retry
             </button>
             {onLoadDemoFallback && (
               <button
@@ -149,8 +150,26 @@ export default function FacilitiesPanel({
         </div>
       )}
 
-      {facilitiesResponse && facilitiesResponse.available && (
+      {!loading && facilitiesResponse && facilitiesResponse.available && (
         <div className="mt-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#64748B]">
+            <span>
+              <strong className="text-[#172B2A]">{visibleItems.length}</strong>{" "}
+              {visibleItems.length === 1 ? "facility" : "facilities"} found within{" "}
+              {(radiusM / 1000).toFixed(0)} km
+            </span>
+            {facilitiesResponse.retrieved_at && (
+              <span>Updated {formatTimestampReadable(facilitiesResponse.retrieved_at)}</span>
+            )}
+          </div>
+
+          {facilitiesResponse.stale && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-[#D97706]">
+              {facilitiesResponse.detail ||
+                "Showing previously cached results because live lookup is temporarily unavailable."}
+            </div>
+          )}
+
           {isDemoFallback && (
             <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-[#D97706]">
               <strong>Demonstration Fallback:</strong> Showing synthetic emergency facility data

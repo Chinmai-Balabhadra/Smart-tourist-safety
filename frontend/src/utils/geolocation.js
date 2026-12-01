@@ -112,9 +112,18 @@ export function getGeofenceStyle(geofence) {
     return {
       color: "#be123c",
       fillColor: "#f43f5e",
-      fillOpacity: 0.24,
+      fillOpacity: 0.22,
       weight: 2.5,
       dashArray: "6 4",
+    };
+  }
+  if (category === "permit_required") {
+    return {
+      color: "#6d28d9",
+      fillColor: "#8b5cf6",
+      fillOpacity: 0.18,
+      weight: 2.2,
+      dashArray: "6 3",
     };
   }
   if (category === "caution") {

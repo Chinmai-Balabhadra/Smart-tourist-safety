@@ -3,7 +3,7 @@ import logging
 from typing import Optional
 import uuid
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
@@ -17,6 +17,7 @@ from app.models.user import User
 from app.services.notification_service import notify_geofence_events
 from app.schemas.location import (
     ActiveGeofenceMatch,
+    DestinationSearchResponse,
     LocationSessionPublic,
     LocationSessionStartRequest,
     PositionUpdateRequest,
@@ -242,6 +243,21 @@ def stop_location_session(
         )
 
     return session_to_public(db, session_obj)
+
+
+@router.get(
+    "/search-destinations",
+    response_model=DestinationSearchResponse,
+    summary="Search real-world destinations across India via Nominatim",
+)
+def search_destinations(
+    q: str = Query(..., min_length=2, max_length=120),
+    limit: int = Query(default=6, ge=1, le=10),
+    current_user: User = Depends(get_current_active_user),
+) -> DestinationSearchResponse:
+    """Explicit destination search across India via throttled, cached Nominatim."""
+    del current_user  # Authenticated user check enforced; no user identifiers forwarded externally.
+    return nominatim_service.search_destinations(query=q, limit=limit, country_codes="in")
 
 
 @router.post(

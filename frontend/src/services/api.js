@@ -169,21 +169,80 @@ export async function reverseGeocodeCoordinates(payload) {
   });
 }
 
-export async function fetchActiveGeofences() {
-  return requestJson("/geofences");
+export async function searchDestinations(query, limit = 6) {
+  const params = new URLSearchParams();
+  params.set("q", String(query || "").trim());
+  params.set("limit", String(limit));
+  return requestJson(`/location/search-destinations?${params.toString()}`);
+}
+
+export async function fetchActiveGeofences({
+  lat = null,
+  lon = null,
+  radiusM = 50000,
+  minLat = null,
+  minLon = null,
+  maxLat = null,
+  maxLon = null,
+  isDemo = null,
+  zoneCategory = "",
+  includeExpired = false,
+  limit = 80,
+} = {}) {
+  const params = new URLSearchParams();
+  if (typeof lat === "number" && typeof lon === "number") {
+    params.set("lat", String(lat));
+    params.set("lon", String(lon));
+    params.set("radius_m", String(radiusM));
+  }
+  if (
+    typeof minLat === "number" &&
+    typeof minLon === "number" &&
+    typeof maxLat === "number" &&
+    typeof maxLon === "number"
+  ) {
+    params.set("min_lat", String(minLat));
+    params.set("min_lon", String(minLon));
+    params.set("max_lat", String(maxLat));
+    params.set("max_lon", String(maxLon));
+  }
+  if (isDemo === true) params.set("is_demo", "true");
+  if (isDemo === false) params.set("is_demo", "false");
+  if (zoneCategory) params.set("zone_category", zoneCategory);
+  if (includeExpired) params.set("include_expired", "true");
+  if (limit) params.set("limit", String(limit));
+  const qs = params.toString();
+  return requestJson(`/geofences${qs ? `?${qs}` : ""}`);
+}
+
+export async function fetchHazardSyncStatus() {
+  return requestJson("/geofences/sync-status");
+}
+
+export async function triggerAdminSachetSync() {
+  await ensureCsrfToken();
+  return requestJson("/admin/geofences/sync-sachet", { method: "POST" });
 }
 
 export async function fetchMyGeofenceEvents(page = 1, pageSize = 15) {
   return requestJson(`/geofences/events?page=${page}&page_size=${pageSize}`);
 }
 
-export async function fetchAdminGeofences({ activeOnly = null, geofenceType = "" } = {}) {
+export async function fetchAdminGeofences({
+  activeOnly = null,
+  geofenceType = "",
+  isDemo = null,
+  includeExpired = true,
+} = {}) {
   const params = new URLSearchParams();
   if (activeOnly === true) params.set("active_only", "true");
   if (activeOnly === false) params.set("active_only", "false");
   if (geofenceType === "circle" || geofenceType === "polygon") {
     params.set("geofence_type", geofenceType);
   }
+  if (isDemo === true) params.set("is_demo", "true");
+  if (isDemo === false) params.set("is_demo", "false");
+  if (!includeExpired) params.set("include_expired", "false");
   const qs = params.toString();
   return requestJson(`/admin/geofences${qs ? `?${qs}` : ""}`);
 }

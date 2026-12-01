@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import DestinationSearchBox from "../components/DestinationSearchBox";
 import ErrorState from "../components/ErrorState";
 import {
   AlertTriangleIcon,
-  ChevronDownIcon,
   FileTextIcon,
   HeartPulseIcon,
   MapIcon,
@@ -18,9 +18,13 @@ import SosModal from "../components/SosModal";
 import { StatusPill, SurfaceCard } from "../components/ui/Primitives";
 import { useAuth } from "../context/AuthContext";
 import { useLocationContext } from "../context/LocationContext";
-import { extractErrorMessage, fetchTouristDashboardSummary } from "../services/api";
-import { DEMO_DESTINATIONS } from "../utils/geolocation";
-import { formatTimestampReadable, getRiskLevelStyle } from "../utils/safety";
+import {
+  extractErrorMessage,
+  fetchActiveGeofences,
+  fetchHazardSyncStatus,
+  fetchTouristDashboardSummary,
+} from "../services/api";
+import { formatTimestampReadable, isRequestLatest } from "../utils/safety";
 
 function getRiskTone(level) {
   const normalized = String(level || "").toLowerCase();
@@ -37,20 +41,26 @@ export default function TouristDashboardPage() {
     sessionInfo,
     gpsLoading,
     gpsError,
-    selectSimulationPreset,
+    selectSearchedDestination,
     requestConsentedGps,
     clearLocation,
   } = useLocationContext();
 
   const [summary, setSummary] = useState(null);
+  const [syncStatus, setSyncStatus] = useState(null);
+  const [destZones, setDestZones] = useState([]);
+  const [destZonesLoading, setDestZonesLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [demoPickerOpen, setDemoPickerOpen] = useState(false);
+  const destZonesSeqRef = useRef(0);
 
   const loadDashboard = useCallback(async (retryOnNetworkError = true) => {
     setLoading(true);
     setError("");
-    let res = await fetchTouristDashboardSummary();
+    let [res, syncRes] = await Promise.all([
+      fetchTouristDashboardSummary(),
+      fetchHazardSyncStatus(),
+    ]);
     if (!res.ok && res.status === 0 && retryOnNetworkError) {
       await new Promise((r) => setTimeout(r, 1200));
       res = await fetchTouristDashboardSummary();
@@ -60,6 +70,9 @@ export default function TouristDashboardPage() {
     } else {
       setError(extractErrorMessage(res, "Unable to load your safety overview."));
     }
+    if (syncRes.ok && syncRes.data) {
+      setSyncStatus(syncRes.data);
+    }
     setLoading(false);
   }, []);
 
@@ -67,9 +80,43 @@ export default function TouristDashboardPage() {
     loadDashboard();
   }, [loadDashboard]);
 
+  useEffect(() => {
+    const seq = ++destZonesSeqRef.current;
+    setDestZones([]);
+    if (
+      !locationCtx ||
+      locationCtx.is_demo ||
+      typeof locationCtx.latitude !== "number" ||
+      typeof locationCtx.longitude !== "number"
+    ) {
+      setDestZonesLoading(false);
+      return;
+    }
+    setDestZonesLoading(true);
+    fetchActiveGeofences({
+      lat: locationCtx.latitude,
+      lon: locationCtx.longitude,
+      radiusM: 50000,
+      isDemo: false,
+      limit: 20,
+    }).then((res) => {
+      if (!isRequestLatest(seq, destZonesSeqRef.current)) return;
+      if (res.ok && res.data?.items) {
+        setDestZones(res.data.items.filter((g) => !g.is_demo));
+      } else {
+        setDestZones([]);
+      }
+      setDestZonesLoading(false);
+    });
+  }, [locationCtx]);
+
   const activeSession = summary?.location_session || sessionInfo;
+  // Never auto-attach a searched destination or map point as the user's actual emergency GPS location
   const sessionPos =
-    locationCtx && typeof locationCtx.latitude === "number" && typeof locationCtx.longitude === "number"
+    locationCtx &&
+    (locationCtx.selection_kind === "live_gps" || locationCtx.selection_kind === "simulation") &&
+    typeof locationCtx.latitude === "number" &&
+    typeof locationCtx.longitude === "number"
       ? {
           latitude: locationCtx.latitude,
           longitude: locationCtx.longitude,
@@ -105,7 +152,6 @@ export default function TouristDashboardPage() {
         ? "Not assessed"
         : latestRisk.overall_risk_level || "Unknown";
 
-  const riskStyle = getRiskLevelStyle(currentRiskLabel);
   const counts = summary?.counts || null;
 
   // Combine recent safety zone alerts & incident updates chronologically
@@ -180,8 +226,8 @@ export default function TouristDashboardPage() {
         </div>
 
         {/* Where am I? Location Selector */}
-        <div className="mt-6 rounded-2xl border border-[#E2E8E5] bg-[#F7F8F5] p-4">
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="mt-6 space-y-4 rounded-2xl border border-[#E2E8E5] bg-[#F7F8F5] p-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="min-w-0 space-y-1">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#64748B]">
                 Your Location
@@ -192,17 +238,42 @@ export default function TouristDashboardPage() {
                   <span className="text-sm font-semibold text-[#172B2A]">
                     {locationCtx.destination_label}
                   </span>
-                  <StatusPill tone={locationCtx.is_demo ? "warning" : "success"}>
-                    {locationCtx.is_demo ? "Simulated Location" : "Live GPS"}
+                  <StatusPill
+                    tone={
+                      locationCtx.is_demo
+                        ? "warning"
+                        : locationCtx.selection_kind === "live_gps"
+                          ? "success"
+                          : "primary"
+                    }
+                  >
+                    {locationCtx.is_demo
+                      ? "Simulated (Academic Demo)"
+                      : locationCtx.selection_kind === "live_gps"
+                        ? "Live GPS"
+                        : locationCtx.selection_kind === "map_point"
+                          ? "Map Selection"
+                          : "Searched Destination"}
                   </StatusPill>
                 </div>
               ) : (
                 <p className="text-sm text-[#64748B]">
-                  No location selected yet. Share your live GPS or explore a demo destination to
-                  personalize safety checks.
+                  Search any destination across India or share your live GPS to personalize safety
+                  checks.
                 </p>
               )}
               {gpsError && <p className="text-xs font-medium text-[#C62838]">{gpsError}</p>}
+              {locationCtx && !locationCtx.is_demo && (
+                <p className="text-xs text-[#64748B]">
+                  {destZonesLoading
+                    ? "Checking verified safety zones for this destination..."
+                    : destZones.some((z) => z.contains_point || z.relevance === "contains")
+                      ? `${destZones.filter((z) => z.contains_point || z.relevance === "contains").length} active safety zone(s) affect this location.`
+                      : destZones.length > 0
+                        ? `No active zone covers this exact point (${destZones.length} nearby within 50 km).`
+                        : "No verified safety zone data is currently available for this location. This does not confirm that the destination is safe."}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -214,20 +285,6 @@ export default function TouristDashboardPage() {
               >
                 <MapPinIcon className="h-4 w-4" />
                 {gpsLoading ? "Locating..." : "Use my current location"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setDemoPickerOpen((v) => !v)}
-                aria-expanded={demoPickerOpen}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#E2E8E5] bg-white px-3.5 py-2 text-xs font-semibold text-[#172B2A] transition hover:bg-[#E6EEE9]/60"
-              >
-                Explore a demo destination
-                <ChevronDownIcon
-                  className={`h-3.5 w-3.5 text-[#64748B] transition-transform ${
-                    demoPickerOpen ? "rotate-180" : ""
-                  }`}
-                />
               </button>
 
               {locationCtx && (
@@ -242,32 +299,7 @@ export default function TouristDashboardPage() {
             </div>
           </div>
 
-          {demoPickerOpen && (
-            <div className="mt-4 border-t border-[#E2E8E5] pt-3">
-              <p className="mb-2 text-xs font-medium text-[#64748B]">
-                Academic Demonstration Destinations (simulated coordinates):
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {DEMO_DESTINATIONS.map((dest) => (
-                  <button
-                    key={dest.id}
-                    type="button"
-                    onClick={() => {
-                      selectSimulationPreset(dest, "insideCircle");
-                      setDemoPickerOpen(false);
-                    }}
-                    className={`rounded-xl border px-3 py-2 text-xs font-semibold transition ${
-                      locationCtx?.destId === dest.id
-                        ? "border-[#124C46] bg-[#E6EEE9] text-[#124C46]"
-                        : "border-[#E2E8E5] bg-white text-[#172B2A] hover:bg-[#E6EEE9]/40"
-                    }`}
-                  >
-                    {dest.label.replace(" (Demo)", "")}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
+          <DestinationSearchBox compact onSelectDestination={selectSearchedDestination} />
         </div>
       </SurfaceCard>
 
@@ -341,7 +373,9 @@ export default function TouristDashboardPage() {
               {hasSummary ? counts.active_demo_geofences : "—"}
             </p>
             <p className="mt-2 text-xs text-[#64748B]">
-              Active demonstration zones monitored on the map
+              {syncStatus?.synced_at
+                ? `Official alerts synced ${formatTimestampReadable(syncStatus.synced_at)}`
+                : "Safety zones monitored on Explore Map"}
             </p>
           </SurfaceCard>
 

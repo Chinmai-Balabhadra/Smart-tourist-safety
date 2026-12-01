@@ -9,7 +9,9 @@ from sqlalchemy.orm import Session
 from app.core.dependencies import require_admin, require_csrf
 from app.db.session import get_db
 from app.models.geofence import Geofence
+from app.models.hazard_sync_run import HazardSyncRun
 from app.models.user import User
+from app.routers.geofences import HazardSyncStatusPublic, build_hazard_sync_status
 from app.schemas.geofence import (
     GeofenceCreateRequest,
     GeofenceListResponse,
@@ -23,6 +25,7 @@ from app.services.geofence_service import (
     to_postgis_polygon_wkt,
     validate_polygon_wkt_in_postgis,
 )
+from app.services.sachet_cap_service import sachet_cap_service
 
 
 logger = logging.getLogger(__name__)
@@ -37,6 +40,8 @@ router = APIRouter(prefix="/admin/geofences", tags=["Administration — Geofence
 def admin_list_geofences(
     active_only: Optional[bool] = Query(default=None),
     geofence_type: Optional[Literal["circle", "polygon"]] = Query(default=None),
+    is_demo: Optional[bool] = Query(default=None),
+    include_expired: bool = Query(default=True),
     _: User = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> GeofenceListResponse:
@@ -45,8 +50,24 @@ def admin_list_geofences(
         db,
         active_only=active_only,
         geofence_type=geofence_type,
+        is_demo=is_demo,
+        include_expired=include_expired,
     )
     return GeofenceListResponse(items=items, total=len(items))
+
+
+@router.post(
+    "/sync-sachet",
+    response_model=HazardSyncStatusPublic,
+    summary="Trigger manual NDMA Sachet CAP v1.2 synchronization (administrator only)",
+)
+def admin_sync_sachet(
+    _csrf: None = Depends(require_csrf),
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> HazardSyncStatusPublic:
+    run = sachet_cap_service.sync_live_alerts(db, force=True)
+    return build_hazard_sync_status(db, run=run)
 
 
 @router.post(
@@ -91,6 +112,8 @@ def admin_create_geofence(
         destination_label=payload.destination_label,
         is_demo=payload.is_demo,
         is_active=payload.is_active,
+        source_name=None if payload.is_demo else "Administrator Manual Entry (Unverified)",
+        hazard_type=None if payload.is_demo else "manual_admin_zone",
         created_by=admin_user.id,
     )
     try:
@@ -151,6 +174,18 @@ def admin_update_geofence(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Geofence not found.",
+        )
+
+    if geofence.source_dataset and (
+        payload.name is not None
+        or payload.description is not None
+        or payload.zone_category is not None
+        or payload.severity is not None
+        or payload.radius_m is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Official source-synchronized safety zones cannot be manually edited; only active status can be toggled.",
         )
 
     if payload.radius_m is not None and geofence.geofence_type != "circle":

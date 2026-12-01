@@ -1,9 +1,14 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { useAuth } from "./AuthContext";
-import { fetchCurrentLocationSession } from "../services/api";
+import {
+  fetchCurrentLocationSession,
+  reverseGeocodeCoordinates,
+  stopLocationSession,
+} from "../services/api";
 import { DEMO_DESTINATIONS } from "../utils/geolocation";
+import { useAuth } from "./AuthContext";
 
 const SIM_PRESET_STORAGE_KEY = "sts_sim_preset_v1";
+const SELECTED_DEST_STORAGE_KEY = "sts_selected_dest_v1";
 const LEGACY_ASSISTANT_LOC_KEY = "sts_assistant_location_ctx";
 
 const LocationContext = createContext(null);
@@ -29,8 +34,32 @@ function readStoredSimulationContext() {
       location_consent_given: true,
       destination_label: `${dest.label} — ${preset.label}`,
       is_demo: true,
+      selection_kind: "simulation",
       destId: dest.id,
       presetKey: parsed.presetKey || "insideCircle",
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readStoredSelectedDestination() {
+  try {
+    const raw = sessionStorage.getItem(SELECTED_DEST_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      typeof parsed?.latitude !== "number" ||
+      typeof parsed?.longitude !== "number" ||
+      !parsed?.destination_label
+    ) {
+      return null;
+    }
+    return {
+      ...parsed,
+      location_source: "manual_coordinates",
+      location_consent_given: false,
+      is_demo: false,
     };
   } catch {
     return null;
@@ -50,38 +79,54 @@ export function LocationProvider({ children }) {
     setGpsError("");
     try {
       sessionStorage.removeItem(SIM_PRESET_STORAGE_KEY);
+      sessionStorage.removeItem(SELECTED_DEST_STORAGE_KEY);
       sessionStorage.removeItem(LEGACY_ASSISTANT_LOC_KEY);
     } catch {
       // ignore storage errors
     }
   }, []);
 
-  // Synchronize with authenticated user: clear on logout, hydrate simulation preset or active DB session on login
+  const stopActiveSimulationIfNeeded = useCallback((currentSess) => {
+    if (currentSess?.id && currentSess.is_active && currentSess.mode === "simulation") {
+      stopLocationSession(currentSess.id).catch(() => {});
+      setSessionInfo(null);
+    }
+  }, []);
+
   useEffect(() => {
     if (!user?.id) {
       clearLocation();
       return;
     }
-    const storedSim = readStoredSimulationContext();
-    if (storedSim) {
+    const storedDest = readStoredSelectedDestination();
+    const storedSim = !storedDest ? readStoredSimulationContext() : null;
+    if (storedDest) {
+      setLocationCtx(storedDest);
+    } else if (storedSim) {
       setLocationCtx(storedSim);
     }
+
     let active = true;
     fetchCurrentLocationSession().then((res) => {
       if (!active) return;
       if (res.ok && res.data?.session) {
         const s = res.data.session;
         setSessionInfo(s);
-        if (typeof s.latest_latitude === "number" && typeof s.latest_longitude === "number") {
+        if (
+          !storedDest &&
+          typeof s.latest_latitude === "number" &&
+          typeof s.latest_longitude === "number"
+        ) {
           setLocationCtx((prev) =>
             prev || {
               latitude: s.latest_latitude,
               longitude: s.latest_longitude,
               location_source: s.mode === "simulation" ? "simulation" : "live_gps",
-              location_consent_given: Boolean(s.consent_given || s.mode === "simulation"),
+              location_consent_given: Boolean(s.consent_granted || s.mode === "simulation"),
               destination_label:
-                s.mode === "simulation" ? "Active Simulation Session" : "Consented Active GPS Session",
+                s.mode === "simulation" ? "Active Simulation Session" : "Consented Live GPS Session",
               is_demo: s.mode === "simulation",
+              selection_kind: s.mode === "simulation" ? "simulation" : "live_gps",
               updated_at: s.latest_position_at || s.last_updated_at,
             },
           );
@@ -92,6 +137,66 @@ export function LocationProvider({ children }) {
       active = false;
     };
   }, [user?.id, clearLocation]);
+
+  const selectSearchedDestination = useCallback(
+    (item) => {
+      setGpsError("");
+      stopActiveSimulationIfNeeded(sessionInfo);
+      const next = {
+        latitude: Number(item.latitude),
+        longitude: Number(item.longitude),
+        location_source: "manual_coordinates",
+        location_consent_given: false,
+        destination_label: item.short_name || item.display_name,
+        display_name: item.display_name || item.short_name,
+        city: item.city || null,
+        state: item.state || null,
+        is_demo: false,
+        selection_kind: "searched_destination",
+        updated_at: new Date().toISOString(),
+      };
+      setLocationCtx(next);
+      try {
+        sessionStorage.removeItem(SIM_PRESET_STORAGE_KEY);
+        sessionStorage.setItem(SELECTED_DEST_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    },
+    [sessionInfo, stopActiveSimulationIfNeeded],
+  );
+
+  const selectMapPoint = useCallback(
+    ({ latitude, longitude, label = "", state = null, city = null }) => {
+      setGpsError("");
+      stopActiveSimulationIfNeeded(sessionInfo);
+      const resolvedLabel =
+        label || `Selected Map Point (${Number(latitude).toFixed(4)}, ${Number(longitude).toFixed(4)})`;
+      const next = {
+        latitude: Number(latitude),
+        longitude: Number(longitude),
+        location_source: "manual_coordinates",
+        location_consent_given: false,
+        destination_label: resolvedLabel,
+        display_name: resolvedLabel,
+        city,
+        state,
+        is_demo: false,
+        selection_kind: "map_point",
+        updated_at: new Date().toISOString(),
+      };
+      setLocationCtx(next);
+      try {
+        sessionStorage.removeItem(SIM_PRESET_STORAGE_KEY);
+        sessionStorage.setItem(SELECTED_DEST_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      return next;
+    },
+    [sessionInfo, stopActiveSimulationIfNeeded],
+  );
 
   const selectSimulationPreset = useCallback((dest, presetKey = "insideCircle") => {
     setGpsError("");
@@ -107,13 +212,14 @@ export function LocationProvider({ children }) {
       location_consent_given: true,
       destination_label: `${dest.label} — ${preset.label}`,
       is_demo: true,
+      selection_kind: "simulation",
       destId: dest.id,
       presetKey,
       updated_at: new Date().toISOString(),
     };
     setLocationCtx(next);
     try {
-      // Persist only non-sensitive public simulation preset identifier, never live GPS coordinates.
+      sessionStorage.removeItem(SELECTED_DEST_STORAGE_KEY);
       sessionStorage.setItem(SIM_PRESET_STORAGE_KEY, JSON.stringify({ destId: dest.id, presetKey }));
     } catch {
       // ignore storage errors
@@ -124,28 +230,53 @@ export function LocationProvider({ children }) {
   const requestConsentedGps = useCallback(() => {
     setGpsError("");
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setGpsError("Browser geolocation unavailable. Select a simulation preset instead.");
+      setGpsError("Browser geolocation is unavailable on this device. Search a destination instead.");
       return;
     }
     setGpsLoading(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      async (pos) => {
         setGpsLoading(false);
+        stopActiveSimulationIfNeeded(sessionInfo);
         try {
           sessionStorage.removeItem(SIM_PRESET_STORAGE_KEY);
+          sessionStorage.removeItem(SELECTED_DEST_STORAGE_KEY);
         } catch {
           // ignore
         }
-        setLocationCtx({
-          latitude: pos.coords.latitude,
-          longitude: pos.coords.longitude,
+        const lat = pos.coords.latitude;
+        const lon = pos.coords.longitude;
+        const baseCtx = {
+          latitude: lat,
+          longitude: lon,
           accuracy_m: pos.coords.accuracy,
           location_source: "live_gps",
           location_consent_given: true,
-          destination_label: "Consented Browser GPS",
+          destination_label: `Live GPS (${lat.toFixed(4)}, ${lon.toFixed(4)})`,
           is_demo: false,
+          selection_kind: "live_gps",
           updated_at: new Date().toISOString(),
+        };
+        setLocationCtx(baseCtx);
+
+        // Reverse-geocode into readable place name with explicit consent
+        const geoRes = await reverseGeocodeCoordinates({
+          latitude: lat,
+          longitude: lon,
+          consent_granted: true,
         });
+        if (geoRes.ok && geoRes.data?.available && geoRes.data?.label) {
+          setLocationCtx((prev) =>
+            prev && prev.selection_kind === "live_gps"
+              ? {
+                  ...prev,
+                  destination_label: geoRes.data.label,
+                  city: geoRes.data.city || null,
+                  state: geoRes.data.state || null,
+                }
+              : prev,
+          );
+        }
       },
       (err) => {
         setGpsLoading(false);
@@ -153,7 +284,7 @@ export function LocationProvider({ children }) {
       },
       { enableHighAccuracy: true, timeout: 10000, maximumAge: 10000 },
     );
-  }, []);
+  }, [sessionInfo, stopActiveSimulationIfNeeded]);
 
   return (
     <LocationContext.Provider
@@ -164,6 +295,8 @@ export function LocationProvider({ children }) {
         setSessionInfo,
         gpsLoading,
         gpsError,
+        selectSearchedDestination,
+        selectMapPoint,
         selectSimulationPreset,
         requestConsentedGps,
         clearLocation,

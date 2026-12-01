@@ -28,7 +28,7 @@ class Geofence(Base):
             name="valid_geofence_type",
         ),
         CheckConstraint(
-            "zone_category IN ('demonstration', 'caution', 'restricted', 'advisory')",
+            "zone_category IN ('demonstration', 'caution', 'restricted', 'advisory', 'permit_required', 'other')",
             name="valid_geofence_category",
         ),
         CheckConstraint(
@@ -90,6 +90,25 @@ class Geofence(Base):
         server_default=text("true"),
         index=True,
     )
+    source_name: Mapped[Optional[str]] = mapped_column(String(150), nullable=True)
+    source_url: Mapped[Optional[str]] = mapped_column(String(400), nullable=True)
+    source_dataset: Mapped[Optional[str]] = mapped_column(String(80), nullable=True, index=True)
+    source_record_id: Mapped[Optional[str]] = mapped_column(String(160), nullable=True)
+    hazard_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    source_severity: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    source_urgency: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    source_certainty: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    source_status: Mapped[Optional[str]] = mapped_column(String(40), nullable=True)
+    restriction_type: Mapped[Optional[str]] = mapped_column(String(80), nullable=True)
+    applicability: Mapped[Optional[str]] = mapped_column(String(250), nullable=True)
+    instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    source_references: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    data_timestamp: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    effective_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    expires_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True, index=True)
+    last_synced_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    is_derived: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    is_historical: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     created_by: Mapped[Optional[int]] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL"),
         nullable=True,

@@ -79,22 +79,54 @@ function MapClickHandler({ enabled, onMapClick }) {
   return null;
 }
 
+function ViewportBoundsReporter({ onViewportChange }) {
+  const map = useMap();
+  const reportBounds = () => {
+    if (!onViewportChange) return;
+    const b = map.getBounds();
+    if (!b) return;
+    onViewportChange({
+      minLat: b.getSouth(),
+      minLon: b.getWest(),
+      maxLat: b.getNorth(),
+      maxLon: b.getEast(),
+    });
+  };
+  useMapEvents({
+    moveend: reportBounds,
+    zoomend: reportBounds,
+  });
+  return null;
+}
+
 export default function LeafletMap({
   geofences = [],
   facilities = [],
   searchRadiusOverlay = null,
   position = null,
   mode = "live",
+  positionType = null,
+  positionLabel = "",
+  legendMode = null,
   viewTarget = null,
   focusTrigger = null,
   clickable = false,
   onMapClick = null,
+  onViewportChange = null,
   previewCircle = null,
   previewPolygonVertices = null,
   onRecenter = null,
   heightClass = "h-[340px] sm:h-[440px]",
 }) {
   const [tileError, setTileError] = useState(false);
+
+  const effectivePositionType = positionType || (mode === "simulation" ? "simulation" : "gps");
+  const effectiveLegendMode = legendMode || (mode === "simulation" ? "demo" : "explore");
+  const hasGpsAccuracy =
+    effectivePositionType === "gps" &&
+    typeof position?.accuracy_m === "number" &&
+    position.accuracy_m > 0;
+  const hasVerifiedSafetyZones = Array.isArray(geofences) && geofences.some((g) => !g.is_demo);
 
   const initialCenter = viewTarget?.center || DEFAULT_INDIA_CENTER;
   const initialZoom = viewTarget?.zoom ?? DEFAULT_INDIA_ZOOM;
@@ -133,28 +165,73 @@ export default function LeafletMap({
             focusTrigger={focusTrigger}
           />
           <MapClickHandler enabled={clickable} onMapClick={onMapClick} />
+          {onViewportChange && <ViewportBoundsReporter onViewportChange={onViewportChange} />}
 
           {geofences.map((gf) => {
             const style = getGeofenceStyle(gf);
             const popupContent = (
-              <div className="min-w-[180px] space-y-1 text-xs">
+              <div className="min-w-[210px] max-w-[270px] space-y-1.5 text-xs">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {gf.is_demo && (
                     <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-900">
                       DEMO DATA
                     </span>
                   )}
+                  {gf.is_historical && (
+                    <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-700">
+                      HISTORICAL
+                    </span>
+                  )}
+                  {gf.is_derived && (
+                    <span className="rounded bg-purple-100 px-1.5 py-0.5 text-[10px] font-semibold text-purple-900">
+                      DERIVED
+                    </span>
+                  )}
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-slate-700">
-                    {gf.zone_category} &bull; {gf.severity}
+                    {String(gf.zone_category || "").replace("_", " ")} &bull; {gf.severity}
                   </span>
                 </div>
                 <p className="font-semibold text-slate-900">{gf.name}</p>
+                {gf.hazard_type && (
+                  <p className="text-[11px] font-medium text-teal-800">
+                    Hazard: {gf.hazard_type}
+                  </p>
+                )}
                 <p className="text-slate-600">{gf.description || "No description provided."}</p>
-                <p className="text-[11px] text-slate-500">
-                  Type: {gf.geofence_type}
-                  {gf.radius_m ? ` (${Math.round(gf.radius_m)} m radius)` : ""}
-                  {!gf.is_active ? " • Inactive" : ""}
-                </p>
+                {gf.instructions && (
+                  <p className="rounded bg-amber-50 p-1.5 text-[11px] text-amber-950">
+                    <strong>Source Instructions:</strong> {gf.instructions}
+                  </p>
+                )}
+                {gf.applicability && (
+                  <p className="text-[11px] text-purple-900">
+                    <strong>Permit Applicability:</strong> {gf.applicability}
+                  </p>
+                )}
+                {gf.source_name && (
+                  <p className="text-[11px] text-slate-500">
+                    Source: {gf.source_name}
+                    {gf.source_url && (
+                      <>
+                        {" "}
+                        &middot;{" "}
+                        <a
+                          href={gf.source_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-semibold text-teal-700 underline"
+                        >
+                          Official Link
+                        </a>
+                      </>
+                    )}
+                  </p>
+                )}
+                {gf.expires_at && (
+                  <p className="text-[11px] text-slate-500">
+                    Valid until: {new Date(gf.expires_at).toLocaleString()}
+                  </p>
+                )}
               </div>
             );
 
@@ -240,21 +317,28 @@ export default function LeafletMap({
             Number.isFinite(position.latitude) &&
             Number.isFinite(position.longitude) && (
               <>
-                {mode === "live" &&
-                  typeof position.accuracy_m === "number" &&
-                  position.accuracy_m > 0 && (
-                    <Circle
-                      center={[position.latitude, position.longitude]}
-                      radius={position.accuracy_m}
-                      pathOptions={{
-                        color: "#0284c7",
-                        fillColor: "#38bdf8",
-                        fillOpacity: 0.14,
-                        weight: 1.5,
-                        dashArray: "4 4",
-                      }}
-                    />
-                  )}
+                {hasGpsAccuracy && (
+                  <Circle
+                    center={[position.latitude, position.longitude]}
+                    radius={position.accuracy_m}
+                    pathOptions={{
+                      color: "#0284c7",
+                      fillColor: "#38bdf8",
+                      fillOpacity: 0.14,
+                      weight: 1.5,
+                      dashArray: "4 4",
+                    }}
+                  >
+                    <Popup>
+                      <div className="text-xs">
+                        <p className="font-semibold text-slate-900">GPS Accuracy Circle</p>
+                        <p className="text-slate-600">
+                          Reported browser GPS accuracy: &plusmn;{Math.round(position.accuracy_m)} m
+                        </p>
+                      </div>
+                    </Popup>
+                  </Circle>
+                )}
 
                 <Marker
                   position={[position.latitude, position.longitude]}
@@ -263,14 +347,19 @@ export default function LeafletMap({
                   <Popup>
                     <div className="space-y-1 text-xs">
                       <p className="font-semibold text-slate-900">
-                        {mode === "simulation"
+                        {effectivePositionType === "simulation"
                           ? "Simulated Tourist Position"
-                          : "Current Browser GPS Position"}
+                          : effectivePositionType === "searched"
+                            ? "Selected Destination"
+                            : effectivePositionType === "map"
+                              ? "Selected Map Point"
+                              : "Current Browser GPS Position"}
                       </p>
+                      {positionLabel && <p className="text-slate-700">{positionLabel}</p>}
                       <p className="font-mono text-slate-700">
                         {position.latitude.toFixed(5)}, {position.longitude.toFixed(5)}
                       </p>
-                      {typeof position.accuracy_m === "number" && (
+                      {hasGpsAccuracy && (
                         <p className="text-slate-600">
                           Reported accuracy: &plusmn;{Math.round(position.accuracy_m)} m
                         </p>
@@ -296,7 +385,17 @@ export default function LeafletMap({
                   weight: 1.5,
                   dashArray: "6 6",
                 }}
-              />
+              >
+                <Popup>
+                  <div className="text-xs">
+                    <p className="font-semibold text-slate-900">Facility Search Radius</p>
+                    <p className="text-slate-600">
+                      Searching hospitals &amp; police stations within{" "}
+                      {(searchRadiusOverlay.radius_m / 1000).toFixed(0)} km
+                    </p>
+                  </div>
+                </Popup>
+              </Circle>
             )}
 
           {Array.isArray(facilities) &&
@@ -377,45 +476,117 @@ export default function LeafletMap({
         )}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-700">
-        <span className="font-semibold text-slate-900">Legend:</span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-full border-2 border-sky-600 bg-sky-200/60" />
-          GPS Accuracy Circle
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-sm border-2 border-rose-700 bg-rose-400/40" />
-          Demo Restricted Zone
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-sm border-2 border-amber-700 bg-amber-400/40" />
-          Demo Caution Zone
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-sm border-2 border-indigo-700 bg-indigo-400/40" />
-          Demo Advisory Zone
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-3 w-3 rounded-sm border-2 border-teal-700 bg-teal-400/40" />
-          Other Demo Zone
-        </span>
-        {Array.isArray(facilities) && facilities.length > 0 && (
-          <>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">
-                +
+      {effectiveLegendMode !== "none" && (
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-[#E2E8E5] bg-white px-3.5 py-2 text-xs text-[#64748B]">
+          <span className="font-semibold text-[#172B2A]">Legend:</span>
+
+          {effectiveLegendMode === "demo" ? (
+            <>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-full bg-sky-600" />
+                Simulated Tourist Position
               </span>
-              Hospital (OSM)
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-700 text-[10px] font-bold text-white">
-                P
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-sm border-2 border-indigo-700 bg-indigo-400/40" />
+                Demo Advisory Zone
               </span>
-              Police (OSM)
-            </span>
-          </>
-        )}
-      </div>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-sm border-2 border-amber-700 bg-amber-400/40" />
+                Demo Caution Zone
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-sm border-2 border-rose-700 bg-rose-400/40" />
+                Demo Restricted Zone
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-3 w-3 rounded-sm border-2 border-teal-700 bg-teal-400/40" />
+                Other Demo Zone
+              </span>
+            </>
+          ) : (
+            <>
+              {position && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2.5 w-2.5 rounded-full bg-sky-600" />
+                  {effectivePositionType === "gps"
+                    ? "Current GPS Location"
+                    : effectivePositionType === "map"
+                      ? "Selected Map Point"
+                      : "Selected Destination"}
+                </span>
+              )}
+              {hasGpsAccuracy && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-full border-2 border-sky-600 bg-sky-200/60" />
+                  GPS Accuracy Circle
+                </span>
+              )}
+              {searchRadiusOverlay && (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-3 w-3 rounded-full border-2 border-dashed border-[#0e7490] bg-[#06b6d4]/10" />
+                  Facility Search Radius
+                </span>
+              )}
+              {Array.isArray(facilities) && facilities.length > 0 && (
+                <>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-red-600 text-[10px] font-bold text-white">
+                      +
+                    </span>
+                    Hospitals
+                  </span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-700 text-[10px] font-bold text-white">
+                      P
+                    </span>
+                    Police Stations
+                  </span>
+                </>
+              )}
+              {hasVerifiedSafetyZones && (
+                <>
+                  {geofences.some((g) => !g.is_demo && g.zone_category === "advisory") && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-3 w-3 rounded-sm border-2 border-[#4338ca] bg-[#6366f1]/25" />
+                      Advisory Zone
+                    </span>
+                  )}
+                  {geofences.some((g) => !g.is_demo && g.zone_category === "caution") && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-3 w-3 rounded-sm border-2 border-[#b45309] bg-[#f59e0b]/25" />
+                      Caution Zone
+                    </span>
+                  )}
+                  {geofences.some((g) => !g.is_demo && g.zone_category === "restricted") && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-3 w-3 rounded-sm border-2 border-[#be123c] bg-[#f43f5e]/25" />
+                      Restricted Zone
+                    </span>
+                  )}
+                  {geofences.some((g) => !g.is_demo && g.zone_category === "permit_required") && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-3 w-3 rounded-sm border-2 border-[#6d28d9] bg-[#8b5cf6]/25" />
+                      Permit Required Area
+                    </span>
+                  )}
+                  {geofences.some(
+                    (g) =>
+                      !g.is_demo &&
+                      !["advisory", "caution", "restricted", "permit_required"].includes(
+                        g.zone_category,
+                      ),
+                  ) && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="h-3 w-3 rounded-sm border-2 border-[#0f766e] bg-[#14b8a6]/25" />
+                      Other Safety Zone
+                    </span>
+                  )}
+                </>
+              )}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

@@ -3,10 +3,13 @@ import ErrorState from "../components/ErrorState";
 import LeafletMap from "../components/LeafletMap";
 import LoadingState from "../components/LoadingState";
 import { StatusPill, SurfaceCard } from "../components/ui/Primitives";
+import { RefreshIcon } from "../components/Icons";
 import {
   createAdminGeofence,
   extractErrorMessage,
   fetchAdminGeofences,
+  fetchHazardSyncStatus,
+  triggerAdminSachetSync,
   updateAdminGeofence,
 } from "../services/api";
 import { validateAdminGeofenceInput } from "../utils/geolocation";
@@ -38,6 +41,9 @@ export default function AdminGeofencesPage() {
 
   const [filterType, setFilterType] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
+  const [filterOrigin, setFilterOrigin] = useState("all"); // all | real | demo
+  const [syncStatus, setSyncStatus] = useState(null);
+  const [syncing, setSyncing] = useState(false);
 
   const [form, setForm] = useState(INITIAL_FORM);
   const [creating, setCreating] = useState(false);
@@ -56,10 +62,16 @@ export default function AdminGeofencesPage() {
     setLoadError("");
     const activeOnly =
       filterStatus === "active" ? true : filterStatus === "inactive" ? false : null;
-    const res = await fetchAdminGeofences({
-      activeOnly,
-      geofenceType: filterType,
-    });
+    const isDemo = filterOrigin === "demo" ? true : filterOrigin === "real" ? false : null;
+    const [res, syncRes] = await Promise.all([
+      fetchAdminGeofences({
+        activeOnly,
+        geofenceType: filterType,
+        isDemo,
+        includeExpired: true,
+      }),
+      fetchHazardSyncStatus(),
+    ]);
     if (!res.ok) {
       if (res.status !== 401) {
         setLoadError(extractErrorMessage(res, "Unable to fetch safety zones."));
@@ -68,8 +80,28 @@ export default function AdminGeofencesPage() {
       return;
     }
     setGeofences(res.data?.items || []);
+    if (syncRes.ok && syncRes.data) {
+      setSyncStatus(syncRes.data);
+    }
     setLoading(false);
-  }, [filterType, filterStatus]);
+  }, [filterType, filterStatus, filterOrigin]);
+
+  const handleManualSachetSync = async () => {
+    setSyncing(true);
+    setFormError("");
+    setFormSuccess("");
+    const res = await triggerAdminSachetSync();
+    setSyncing(false);
+    if (!res.ok) {
+      setFormError(extractErrorMessage(res, "NDMA Sachet synchronization failed."));
+      return;
+    }
+    setSyncStatus(res.data);
+    setFormSuccess(
+      `NDMA Sachet sync ${res.data.status}: ${res.data.inserted_count} new, ${res.data.updated_count} updated, ${res.data.expired_count} expired.`,
+    );
+    await loadGeofences();
+  };
 
   useEffect(() => {
     loadGeofences();
@@ -226,8 +258,70 @@ export default function AdminGeofencesPage() {
   const previewPolygonVertices =
     form.geofence_type === "polygon" ? form.polygon_vertices : null;
 
+  const realCount = geofences.filter((g) => !g.is_demo).length;
+  const demoCount = geofences.filter((g) => g.is_demo).length;
+
   return (
     <div className="space-y-6">
+      {/* Official Hazard Feed Synchronization Bar */}
+      <SurfaceCard padding="p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-bold text-[#172B2A]">
+                Real-World Hazard Synchronization (NDMA Sachet CAP)
+              </h2>
+              {syncStatus && (
+                <StatusPill tone={syncStatus.status === "ok" ? "success" : "warning"}>
+                  {syncStatus.status}
+                </StatusPill>
+              )}
+              {syncStatus && (
+                <StatusPill tone={syncStatus.auto_sync_active ? "info" : "neutral"}>
+                  {syncStatus.auto_sync_active
+                    ? `Auto-sync: Every ${Math.max(1, Math.round((syncStatus.sync_interval_seconds || 900) / 60))}m`
+                    : syncStatus.auto_sync_enabled
+                    ? "Auto-sync: Configured"
+                    : "Auto-sync: Disabled"}
+                </StatusPill>
+              )}
+              {syncStatus?.source_available === true && (
+                <StatusPill tone="success">Source Available</StatusPill>
+              )}
+              {syncStatus?.source_available === false && (
+                <StatusPill tone="warning">Source Unavailable</StatusPill>
+              )}
+            </div>
+            <p className="mt-1 text-xs text-[#64748B]">
+              {syncStatus?.synced_at
+                ? `Last run ${new Date(syncStatus.synced_at).toLocaleString()} · ${syncStatus.detail || ""}`
+                : "No synchronization run recorded yet."}{" "}
+              · Real-world zones: <strong className="text-[#172B2A]">{realCount}</strong> · Demo
+              zones: <strong className="text-[#172B2A]">{demoCount}</strong>
+            </p>
+            {(syncStatus?.last_successful_synced_at || syncStatus?.next_scheduled_sync_at) && (
+              <p className="mt-1 text-xs text-[#64748B]">
+                {syncStatus.last_successful_synced_at
+                  ? `Last successful sync: ${new Date(syncStatus.last_successful_synced_at).toLocaleString()}`
+                  : "No successful sync recorded yet"}
+                {syncStatus.next_scheduled_sync_at
+                  ? ` · Next scheduled sync: ${new Date(syncStatus.next_scheduled_sync_at).toLocaleString()}`
+                  : ""}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={handleManualSachetSync}
+            disabled={syncing}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-[#124C46] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0E3B36] disabled:opacity-60"
+          >
+            <RefreshIcon className="h-3.5 w-3.5" />
+            {syncing ? "Syncing Sachet..." : "Sync NDMA Sachet Alerts"}
+          </button>
+        </div>
+      </SurfaceCard>
+
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Map Column */}
         <div className="lg:col-span-7">
@@ -413,6 +507,16 @@ export default function AdminGeofencesPage() {
           </h2>
           <div className="flex flex-wrap gap-2">
             <select
+              aria-label="Filter by origin"
+              value={filterOrigin}
+              onChange={(e) => setFilterOrigin(e.target.value)}
+              className="rounded-xl border border-[#E2E8E5] bg-white px-3 py-1.5 text-xs font-semibold text-[#172B2A]"
+            >
+              <option value="all">All Origins</option>
+              <option value="real">Real-World Only</option>
+              <option value="demo">Demo Only</option>
+            </select>
+            <select
               aria-label="Filter by shape"
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
@@ -504,12 +608,23 @@ export default function AdminGeofencesPage() {
                         <StatusPill tone={gf.is_active ? "success" : "neutral"}>
                           {gf.is_active ? "Active" : "Inactive"}
                         </StatusPill>
+                        {gf.is_demo ? (
+                          <StatusPill tone="warning">Demo</StatusPill>
+                        ) : gf.source_dataset ? (
+                          <StatusPill tone="primary">Official Source</StatusPill>
+                        ) : (
+                          <StatusPill tone="neutral">Manual</StatusPill>
+                        )}
                       </div>
                       <p className="text-[#64748B]">
                         {gf.geofence_type === "circle"
                           ? `Circle · ${gf.radius_m} m radius`
                           : `Polygon · ${gf.polygon_vertices?.length || 0} vertices`}
                         {gf.destination_label ? ` · ${gf.destination_label}` : ""}
+                        {gf.source_name ? ` · ${gf.source_name}` : ""}
+                        {gf.expires_at
+                          ? ` · Expires ${new Date(gf.expires_at).toLocaleString()}`
+                          : ""}
                       </p>
                     </div>
 
@@ -521,13 +636,15 @@ export default function AdminGeofencesPage() {
                       >
                         Focus
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => startEdit(gf)}
-                        className="rounded-xl border border-[#E2E8E5] px-3 py-1.5 font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
-                      >
-                        Edit
-                      </button>
+                      {!gf.source_dataset && (
+                        <button
+                          type="button"
+                          onClick={() => startEdit(gf)}
+                          className="rounded-xl border border-[#E2E8E5] px-3 py-1.5 font-semibold text-[#172B2A] hover:bg-[#F7F8F5]"
+                        >
+                          Edit
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={updating}

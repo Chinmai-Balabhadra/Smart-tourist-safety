@@ -16,7 +16,10 @@ from app.models.incident import Incident
 from app.models.location_session import LocationSession
 from app.schemas.agent import AgentLocationContextInput, ToolExecutionSummary
 from app.services.facilities_service import facilities_service
-from app.services.geofence_service import query_active_geofences_containing_point
+from app.services.geofence_service import (
+    list_geofences_public,
+    query_active_geofences_containing_point,
+)
 from app.services.incident_service import serialize_history_entries
 from app.services.rag_service import RetrievedSource, rag_service
 from app.services.risk_assessment_service import evaluate_risk_read_only
@@ -429,15 +432,59 @@ class ToolExecutionService:
                 "Geofence check skipped: no authorized location available.",
                 False,
             )
-        zones = query_active_geofences_containing_point(ctx.db, loc["_lat"], loc["_lon"])
+        is_demo_mode = bool(loc.get("is_demo"))
+        zones = query_active_geofences_containing_point(
+            ctx.db,
+            loc["_lat"],
+            loc["_lon"],
+            is_demo=is_demo_mode,
+        )
+        containing_ids = {z.id for z in zones}
+        nearby_candidates = (
+            list_geofences_public(
+                ctx.db,
+                active_only=True,
+                is_demo=is_demo_mode,
+                lat=loc["_lat"],
+                lon=loc["_lon"],
+                radius_m=50000.0,
+                limit=10,
+            )
+            if not is_demo_mode
+            else []
+        )
+        nearby_zones = [
+            {
+                "name": z.name,
+                "category": z.zone_category,
+                "severity": z.severity,
+                "hazard_type": z.hazard_type,
+                "distance_km": round((z.distance_m or 0.0) / 1000.0, 1),
+                "source_name": z.source_name,
+            }
+            for z in nearby_candidates
+            if z.id not in containing_ids and not z.contains_point
+        ]
         ctx.provider_availability["geofence"] = "ok"
         zone_items = [
             {
                 "name": z.name,
                 "category": z.zone_category,
                 "severity": z.severity,
+                "hazard_type": z.hazard_type,
                 "warning_message": z.description,
-                "is_demo": True,
+                "instructions": z.instructions,
+                "source_name": z.source_name,
+                "source_url": z.source_url,
+                "source_severity": z.source_severity,
+                "source_urgency": z.source_urgency,
+                "effective_at": z.effective_at.isoformat() if z.effective_at else None,
+                "expires_at": z.expires_at.isoformat() if z.expires_at else None,
+                "restriction_type": z.restriction_type,
+                "applicability": z.applicability,
+                "is_derived": bool(z.is_derived),
+                "is_historical": bool(z.is_historical),
+                "is_demo": bool(z.is_demo),
             }
             for z in zones
         ]
@@ -446,10 +493,20 @@ class ToolExecutionService:
             "location_mode": loc["location_mode"],
             "active_match_count": len(zone_items),
             "zones": zone_items,
-            "notice": "All geofences are synthetic academic demonstration zones.",
+            "nearby_count": len(nearby_zones),
+            "nearby_zones": nearby_zones,
+            "notice": (
+                "All geofences are synthetic academic demonstration zones."
+                if is_demo_mode
+                else "Real-world safety zones are filtered spatially by PostGIS containment and 50 km proximity. Absence of active zones does not confirm the destination is safe."
+            ),
         }
         ctx.collected_geofences = payload
-        summary = f"Geofence check returned {len(zone_items)} active demonstration zone(s)."
+        summary = (
+            f"Geofence check returned {len(zone_items)} active demonstration zone(s)."
+            if is_demo_mode
+            else f"Geofence check returned {len(zone_items)} zone(s) containing this location and {len(nearby_zones)} nearby zone(s) within 50 km."
+        )
         return "ok", payload, summary, False
 
     @staticmethod

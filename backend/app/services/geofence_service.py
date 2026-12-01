@@ -3,7 +3,7 @@ import json
 from typing import Dict, List, Optional, Tuple
 
 from fastapi import HTTPException, status
-from sqlalchemy import Boolean, Float, case, cast, func, select, text
+from sqlalchemy import Boolean, Float, and_, case, cast, func, or_, select, text
 from sqlalchemy.orm import Session
 
 from app.models.geofence import Geofence
@@ -75,6 +75,10 @@ def serialize_geofence_row(
     geofence: Geofence,
     center_geojson: Optional[str],
     polygon_geojson: Optional[str],
+    *,
+    contains_point: Optional[bool] = None,
+    distance_m: Optional[float] = None,
+    relevance: Optional[str] = None,
 ) -> GeofencePublic:
     """Serialize a Geofence ORM row + PostGIS GeoJSON string into Leaflet + GeoJSON schema."""
     if geofence.geofence_type == "circle" and center_geojson:
@@ -109,9 +113,39 @@ def serialize_geofence_row(
         destination_label=geofence.destination_label,
         is_demo=geofence.is_demo,
         is_active=geofence.is_active,
+        source_name=geofence.source_name,
+        source_url=geofence.source_url,
+        source_dataset=geofence.source_dataset,
+        source_record_id=geofence.source_record_id,
+        hazard_type=geofence.hazard_type,
+        source_severity=geofence.source_severity,
+        source_urgency=geofence.source_urgency,
+        source_certainty=geofence.source_certainty,
+        source_status=geofence.source_status,
+        restriction_type=geofence.restriction_type,
+        applicability=geofence.applicability,
+        instructions=geofence.instructions,
+        source_references=geofence.source_references,
+        data_timestamp=geofence.data_timestamp,
+        effective_at=geofence.effective_at,
+        expires_at=geofence.expires_at,
+        last_synced_at=geofence.last_synced_at,
+        is_derived=geofence.is_derived,
+        is_historical=geofence.is_historical,
+        contains_point=contains_point,
+        distance_m=round(float(distance_m), 1) if distance_m is not None else None,
+        relevance=relevance,
         created_by=geofence.created_by,
         created_at=geofence.created_at,
         updated_at=geofence.updated_at,
+    )
+
+
+def _active_lifecycle_filters(now: datetime):
+    return (
+        or_(Geofence.expires_at.is_(None), Geofence.expires_at > now),
+        or_(Geofence.effective_at.is_(None), Geofence.effective_at <= now),
+        or_(Geofence.source_status.is_(None), Geofence.source_status.notin_(["Cancelled", "Expired"])),
     )
 
 
@@ -132,11 +166,92 @@ def list_geofences_public(
     *,
     active_only: Optional[bool] = None,
     geofence_type: Optional[str] = None,
+    is_demo: Optional[bool] = None,
+    zone_category: Optional[str] = None,
+    lat: Optional[float] = None,
+    lon: Optional[float] = None,
+    radius_m: float = 50000.0,
+    min_lat: Optional[float] = None,
+    min_lon: Optional[float] = None,
+    max_lat: Optional[float] = None,
+    max_lon: Optional[float] = None,
+    include_expired: bool = False,
+    limit: Optional[int] = None,
 ) -> List[GeofencePublic]:
+    has_point = lat is not None and lon is not None
+    has_viewport = (
+        min_lat is not None
+        and min_lon is not None
+        and max_lat is not None
+        and max_lon is not None
+        and min_lat < max_lat
+        and min_lon < max_lon
+    )
+
+    center_geog = text("center_geom::geography")
+    polygon_geog = text("polygon_geom::geography")
+
+    if has_point:
+        point_geog = func.ST_GeographyFromText(to_postgis_point_wkt(float(lat), float(lon)))
+        contains_expr = case(
+            (
+                Geofence.geofence_type == "circle",
+                func.ST_DWithin(
+                    center_geog,
+                    point_geog,
+                    Geofence.radius_m + CIRCULAR_BOUNDARY_TOLERANCE_M,
+                ),
+            ),
+            else_=func.ST_Covers(polygon_geog, point_geog),
+        )
+        distance_expr = case(
+            (
+                Geofence.geofence_type == "circle",
+                func.greatest(0.0, func.ST_Distance(center_geog, point_geog) - Geofence.radius_m),
+            ),
+            else_=func.ST_Distance(polygon_geog, point_geog),
+        )
+        nearby_expr = case(
+            (
+                Geofence.geofence_type == "circle",
+                func.ST_DWithin(center_geog, point_geog, Geofence.radius_m + float(radius_m)),
+            ),
+            else_=func.ST_DWithin(polygon_geog, point_geog, float(radius_m)),
+        )
+    else:
+        contains_expr = cast(text("NULL"), Boolean)
+        distance_expr = cast(text("NULL"), Float)
+        nearby_expr = None
+
+    if has_viewport:
+        envelope_geom = func.ST_MakeEnvelope(
+            float(min_lon),
+            float(min_lat),
+            float(max_lon),
+            float(max_lat),
+            4326,
+        )
+        envelope_geog = text(
+            f"ST_MakeEnvelope({float(min_lon):.8f}, {float(min_lat):.8f}, "
+            f"{float(max_lon):.8f}, {float(max_lat):.8f}, 4326)::geography"
+        )
+        viewport_expr = case(
+            (
+                Geofence.geofence_type == "circle",
+                func.ST_DWithin(center_geog, envelope_geog, Geofence.radius_m),
+            ),
+            else_=func.ST_Intersects(Geofence.polygon_geom, envelope_geom),
+        )
+    else:
+        viewport_expr = None
+
     stmt = select(
         Geofence,
         func.ST_AsGeoJSON(Geofence.center_geom),
         func.ST_AsGeoJSON(Geofence.polygon_geom),
+        contains_expr,
+        distance_expr,
+        nearby_expr if nearby_expr is not None else cast(text("NULL"), Boolean),
     )
     if active_only is True:
         stmt = stmt.where(Geofence.is_active.is_(True))
@@ -144,10 +259,53 @@ def list_geofences_public(
         stmt = stmt.where(Geofence.is_active.is_(False))
     if geofence_type in ("circle", "polygon"):
         stmt = stmt.where(Geofence.geofence_type == geofence_type)
+    if is_demo is not None:
+        stmt = stmt.where(Geofence.is_demo.is_(is_demo))
+    if zone_category:
+        stmt = stmt.where(Geofence.zone_category == zone_category)
+    if not include_expired:
+        now = datetime.now(timezone.utc)
+        stmt = stmt.where(*_active_lifecycle_filters(now))
 
-    stmt = stmt.order_by(Geofence.id.asc())
+    if nearby_expr is not None and viewport_expr is not None:
+        stmt = stmt.where(or_(nearby_expr, viewport_expr))
+    elif nearby_expr is not None:
+        stmt = stmt.where(nearby_expr)
+    elif viewport_expr is not None:
+        stmt = stmt.where(viewport_expr)
+
+    if has_point:
+        stmt = stmt.order_by(contains_expr.desc(), distance_expr.asc(), Geofence.id.asc())
+    else:
+        stmt = stmt.order_by(Geofence.id.asc())
+
+    if limit is not None and limit > 0:
+        stmt = stmt.limit(int(limit))
     rows = db.execute(stmt).all()
-    return [serialize_geofence_row(row[0], row[1], row[2]) for row in rows]
+
+    results: List[GeofencePublic] = []
+    for gf, c_json, p_json, is_inside, dist_m, is_nearby in rows:
+        relevance: Optional[str] = None
+        if has_point:
+            if bool(is_inside):
+                relevance = "contains"
+            elif bool(is_nearby):
+                relevance = "nearby"
+            else:
+                relevance = "viewport"
+        elif has_viewport:
+            relevance = "viewport"
+        results.append(
+            serialize_geofence_row(
+                gf,
+                c_json,
+                p_json,
+                contains_point=bool(is_inside) if has_point else None,
+                distance_m=float(dist_m) if dist_m is not None else None,
+                relevance=relevance,
+            )
+        )
+    return results
 
 
 def session_to_public(db: Session, session_obj: LocationSession) -> LocationSessionPublic:
@@ -211,6 +369,8 @@ def query_active_geofences_containing_point(
     db: Session,
     latitude: float,
     longitude: float,
+    *,
+    is_demo: Optional[bool] = None,
 ) -> List[Geofence]:
     """Read-only PostGIS lookup returning active geofences containing (lat, lon)."""
     point_wkt = to_postgis_point_wkt(latitude, longitude)
@@ -229,15 +389,15 @@ def query_active_geofences_containing_point(
         ),
         else_=func.ST_Covers(polygon_geog, point_geog),
     )
-    rows = (
-        db.execute(
-            select(Geofence)
-            .where(Geofence.is_active.is_(True), inside_expr)
-            .order_by(Geofence.id.asc())
-        )
-        .scalars()
-        .all()
+    now = datetime.now(timezone.utc)
+    stmt = select(Geofence).where(
+        Geofence.is_active.is_(True),
+        *_active_lifecycle_filters(now),
+        inside_expr,
     )
+    if is_demo is not None:
+        stmt = stmt.where(Geofence.is_demo.is_(is_demo))
+    rows = db.execute(stmt.order_by(Geofence.id.asc())).scalars().all()
     return list(rows)
 
 
@@ -320,13 +480,18 @@ def evaluate_position_against_geofences(
         else_=func.ST_Distance(polygon_geog, point_geog),
     )
 
+    is_sim = session_obj.mode == "simulation"
     eval_rows = db.execute(
         select(
             Geofence,
             cast(inside_expr, Boolean).label("is_inside"),
             cast(distance_expr, Float).label("distance_m"),
         )
-        .where(Geofence.is_active.is_(True))
+        .where(
+            Geofence.is_active.is_(True),
+            Geofence.is_demo.is_(is_sim),
+            *_active_lifecycle_filters(now),
+        )
         .order_by(Geofence.id.asc())
     ).all()
 

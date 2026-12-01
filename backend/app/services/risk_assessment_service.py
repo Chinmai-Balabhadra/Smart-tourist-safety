@@ -254,6 +254,40 @@ def evaluate_geofence_rules(
     for gf in matching_geofences:
         sev = (gf.severity or "").lower()
         prefix = "[DEMO] " if gf.is_demo else ""
+        source_note = f" Source: {gf.source_name}." if gf.source_name else ""
+
+        if gf.zone_category == "permit_required":
+            rules.append(
+                TriggeredRuleItem(
+                    code="GF_PERMIT_REQUIRED",
+                    source="geofence",
+                    severity="Low",
+                    is_demo=gf.is_demo,
+                    summary=(
+                        f"{prefix}Permit-controlled area '{gf.name}' ({gf.restriction_type or 'Permit Required'}). "
+                        f"{gf.applicability or 'Check official entry permit requirements.'}{source_note}"
+                    ),
+                )
+            )
+            continue
+
+        if gf.is_historical:
+            if highest != "High":
+                highest = "Moderate"
+            rules.append(
+                TriggeredRuleItem(
+                    code="GF_HISTORICAL_HAZARD",
+                    source="geofence",
+                    severity="Moderate",
+                    is_demo=gf.is_demo,
+                    summary=(
+                        f"{prefix}Historical hazard susceptibility zone '{gf.name}' "
+                        f"({gf.hazard_type or gf.zone_category}) — not an active emergency alert.{source_note}"
+                    ),
+                )
+            )
+            continue
+
         if sev == "high":
             highest = "High"
             rules.append(
@@ -262,7 +296,7 @@ def evaluate_geofence_rules(
                     source="geofence",
                     severity="High",
                     is_demo=gf.is_demo,
-                    summary=f"{prefix}Inside high-severity geofence '{gf.name}' ({gf.zone_category}).",
+                    summary=f"{prefix}Inside high-severity safety zone '{gf.name}' ({gf.zone_category}).{source_note}",
                 )
             )
         elif sev == "moderate":
@@ -274,7 +308,7 @@ def evaluate_geofence_rules(
                     source="geofence",
                     severity="Moderate",
                     is_demo=gf.is_demo,
-                    summary=f"{prefix}Inside moderate-severity geofence '{gf.name}' ({gf.zone_category}).",
+                    summary=f"{prefix}Inside moderate-severity safety zone '{gf.name}' ({gf.zone_category}).{source_note}",
                 )
             )
         else:
@@ -284,7 +318,7 @@ def evaluate_geofence_rules(
                     source="geofence",
                     severity="Low",
                     is_demo=gf.is_demo,
-                    summary=f"{prefix}Inside low-severity geofence '{gf.name}' ({gf.zone_category}).",
+                    summary=f"{prefix}Inside advisory safety zone '{gf.name}' ({gf.zone_category}).{source_note}",
                 )
             )
 
@@ -390,7 +424,12 @@ def evaluate_risk_read_only(
                 bypass_cache=bypass_weather_cache,
             )
         )
-        matching_geofences = query_active_geofences_containing_point(db, latitude, longitude)
+        matching_geofences = query_active_geofences_containing_point(
+            db,
+            latitude,
+            longitude,
+            is_demo=(location_source == "simulation"),
+        )
     else:
         missing_items.append("Coordinates not provided")
 

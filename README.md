@@ -282,3 +282,21 @@ npm.cmd test
 - SOS incidents are stored internally in PostgreSQL and do not trigger real-world emergency dispatch.
 - Browser geolocation works reliably only in foreground/secure contexts (`HTTPS` or `localhost`) and provides estimated coordinates.
 - Risk indicators (Module 6) and AI safety responses (Modules 7–8) are illustrative/informational only.
+
+---
+
+## Module 11 — Real-World Hazard Integration & Dynamic Geofencing
+
+- **Supported Real-World Sources:**
+  - **NDMA Sachet (`https://sachet.ndma.gov.in/`)**: Live CAP v1.2 RSS + XML disaster/weather alerts with automatic expiry & cancellation handling.
+  - **GeoJSON / CSV Ingestion (`backend/scripts/ingest_hazard_datasets.py`)**: Supports MHA ILP/PAP/RAP permit boundaries (`permit_required`), GSI Bhukosh landslide susceptibility (`is_historical=True`), and MoRTH highway blackspot analytical buffers (`is_derived=True`).
+- **Database Migration:** Run `alembic upgrade head` in `backend/` to apply `0009_add_geofence_provenance` (adds source provenance, lifecycle timestamps, and `hazard_sync_runs` while preserving existing demo geofences).
+- **Synchronization:**
+  - **Automatic Periodic Sync:** Enabled by default (`SACHET_AUTO_SYNC_ENABLED=true`, `SACHET_SYNC_INTERVAL_SECONDS=900`) via a non-blocking background task in the FastAPI lifespan (`backend/app/main.py`), automatically disabled during automated tests (`PYTEST_CURRENT_TEST` / `APP_ENV=test`) and protected against concurrent manual/auto runs.
+  - **Manual / CLI Sync:** Trigger manually via Admin Safety Zones (`POST /api/v1/admin/geofences/sync-sachet`) or CLI:
+    ```bash
+    cd backend
+    .\.venv\Scripts\python.exe -m scripts.ingest_hazard_datasets --sync-sachet
+    ```
+- **Coverage & Safety Limitations:** Absence of real-world hazard records at a location does **not** confirm that a destination is safe. Browser-based geofence alerts depend on explicit foreground GPS consent and device accuracy; background tracking is not performed.
+- **Academic Demonstration Mode:** Synthetic Manali, New Delhi, and Phagwara zones remain strictly isolated under the **Academic Demonstration** tab. For real emergencies in India, dial **112**.
