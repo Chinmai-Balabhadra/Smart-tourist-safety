@@ -29,6 +29,8 @@ class SourceCitationItem(BaseModel):
     source_url: str
     topic: str
     page_number: Optional[int] = None
+    page_end: Optional[int] = None
+    section_title: Optional[str] = None
     similarity_score: float
     excerpt: str
 

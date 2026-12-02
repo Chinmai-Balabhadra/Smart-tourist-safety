@@ -11,7 +11,8 @@ export default function SourceCitationCard({ citation }) {
           <span className="font-semibold text-[#172B2A]">{citation.title}</span>
           {citation.page_number !== null && citation.page_number !== undefined && (
             <span className="rounded bg-white px-1.5 py-0.5 text-[11px] text-[#64748B] border border-[#E2E8E5]">
-              Page {citation.page_number}
+              {citation.page_end > citation.page_number ? "Pages" : "Page"} {citation.page_number}
+              {citation.page_end > citation.page_number && `-${citation.page_end}`}
             </span>
           )}
         </div>
@@ -28,6 +29,9 @@ export default function SourceCitationCard({ citation }) {
       </div>
 
       <p className="mt-1 text-[11px] text-[#64748B]">Publisher: {citation.publisher}</p>
+      {citation.section_title && (
+        <p className="mt-1 text-[11px] text-[#64748B]">Section: {citation.section_title}</p>
+      )}
 
       {citation.excerpt && (
         <p className="mt-1.5 line-clamp-3 border-l-2 border-[#C5DAD0] pl-2.5 text-[11px] text-[#64748B]">

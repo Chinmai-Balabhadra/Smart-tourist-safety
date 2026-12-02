@@ -18,9 +18,72 @@ From `backend/`:
 # Rebuild text extraction, chunks, embeddings, FAISS index, and DB metadata from local raw_documents/
 .\.venv\Scripts\python.exe scripts\build_knowledge_base.py
 
-# Optionally re-download official sources from metadata.json URLs before rebuilding
-.\.venv\Scripts\python.exe scripts\build_knowledge_base.py --download
+# Build local artifacts without synchronizing PostgreSQL document metadata
+.\.venv\Scripts\python.exe scripts\build_knowledge_base.py --skip-db
 ```
+
+The builder reads local files; it does not download missing PDFs. The embedding
+model must already be cached locally or be downloaded on first use. Once built,
+FAISS retrieval uses local artifacts. Gemini generation still needs internet.
+
+## Section-aware chunking (v2)
+
+- Keep the default `RAG_CHUNK_SIZE=200` and `RAG_CHUNK_OVERLAP=35`, measured
+  with the embedding model's tokenizer. Short heading context counts toward
+  the chunk budget; the model's sequence limit and special tokens are respected.
+- Detect PDF headings from font emphasis/size and numbered sections, HTML
+  headings from their tags, and Markdown headings from their markers.
+- Join a continuing section across PDF pages. Reset overlap at section boundaries
+  so unrelated conditions are not combined merely because they share a page.
+- Preserve `section_title`, `page_number` and `page_end` in chunk metadata and
+  citations. Page numbers refer to physical PDF pages, not printed page labels.
+- Keep numbered parent condition headings on child procedures, so generic
+  headings such as "What do I do?" still identify the relevant condition.
+- Keep short warnings, filter unusable chunks, and remove repeated PDF boilerplate.
+- Skip dot-leader table-of-contents rows before section grouping so they cannot
+  become oversized headings or contaminate a following procedure.
+- Serialize detectable ruled PDF tables and HTML table rows with column labels.
+  Complex merged/borderless tables, scanned pages without text, and unusual
+  multi-column layouts still need manual review; no OCR is performed.
+
+Text/layout extraction is cached in `processed_documents/*.pages.json`, keyed
+by the source SHA-256 and extraction version. Chunking is always rerun, so changing
+size or overlap reuses extraction without reusing old chunks. Changed sources
+invalidate their own extraction cache automatically.
+
+Rebuild the index after changing chunking. Index readers detect replacement
+artifacts and invalidate their cached keyword data. Restart a running backend
+when deploying Python code changes unless its development reloader is enabled.
+
+## Retrieval and answer coverage
+
+Retrieval combines FAISS cosine ranking and cached BM25 keyword ranking using
+reciprocal rank fusion. The cosine threshold is still enforced on the original
+semantic score. Up to 60 candidates are considered, with up to four passages
+selected within a 6,000-character context budget including citation headers.
+
+Short follow-ups may reuse the latest relevant, screened user question. A small
+set of common spelling variants is normalized for search. Static documents do
+not supply live weather, hospital capacity or road closures; those questions
+receive a clear direction to the appropriate live source. Missing context is not
+treated as permission to invent an answer.
+
+Gemini is prompted to give direct answers, short numbered steps and source
+citations. If generation is unavailable or uncited, complete retrieved passages
+are shown with citations. Citation identifier checks do not prove every claim's
+factual support; end-to-end answer review remains necessary.
+
+Evaluate retrieval separately from Gemini answer quality:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\evaluate_rag.py
+.\.venv\Scripts\python.exe scripts\evaluate_rag.py --dataset independent_evaluation_dataset.json
+.\.venv\Scripts\python.exe scripts\evaluate_rag_coverage.py
+```
+
+These settings are a baseline, not a claim of optimal accuracy. Compare chunk
+sizes with fixed retrieval settings and inspect whether full procedures and
+their warnings are retrieved, not only whether the correct document was found.
 
 ## Academic & Redistribution Notice
 

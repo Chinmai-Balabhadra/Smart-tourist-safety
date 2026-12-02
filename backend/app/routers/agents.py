@@ -129,6 +129,8 @@ def chat_with_agents(
             source_url=s.source_url,
             topic=s.topic,
             page_number=s.page_number,
+            page_end=s.page_end,
+            section_title=s.section_title,
             similarity_score=s.similarity_score,
             excerpt=s.excerpt,
         )

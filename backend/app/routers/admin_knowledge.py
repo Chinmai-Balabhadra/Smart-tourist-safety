@@ -26,8 +26,8 @@ def get_admin_knowledge_summary(
     settings = get_settings()
     vs = vector_store_service.status()
     docs = db.scalars(select(KnowledgeDocument).order_by(KnowledgeDocument.doc_id)).all()
-    indexed_docs = sum(1 for d in docs if d.processing_status == "processed")
-    total_chunks = sum(d.chunk_count for d in docs) or vs["vector_count"]
+    indexed_docs = int(vs["index_meta"].get("document_count", 0)) if vs["ready"] else 0
+    total_chunks = int(vs["vector_count"]) if vs["ready"] else 0
 
     return AdminKnowledgeSummaryResponse(
         indexed_documents=indexed_docs,

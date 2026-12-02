@@ -23,8 +23,8 @@
       "page_count": 128,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 143,
-      "rejected_chunk_count": 12
+      "chunk_count": 113,
+      "rejected_chunk_count": 0
     },
     {
       "doc_id": "ndma-flood-guidelines",
@@ -41,8 +41,8 @@
       "page_count": 168,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 491,
-      "rejected_chunk_count": 19
+      "chunk_count": 740,
+      "rejected_chunk_count": 1
     },
     {
       "doc_id": "ndma-landslide-avalanche-guidelines",
@@ -59,8 +59,8 @@
       "page_count": 190,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 625,
-      "rejected_chunk_count": 2
+      "chunk_count": 932,
+      "rejected_chunk_count": 0
     },
     {
       "doc_id": "ndma-cooling-centre-heatwave",
@@ -77,8 +77,8 @@
       "page_count": 42,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; selected after primary heatwaveguidelines.pdf was confirmed image-only/scanned.",
-      "chunk_count": 65,
-      "rejected_chunk_count": 6
+      "chunk_count": 80,
+      "rejected_chunk_count": 0
     },
     {
       "doc_id": "ndma-cold-wave-frost-guidelines",
@@ -95,8 +95,8 @@
       "page_count": 72,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 176,
-      "rejected_chunk_count": 7
+      "chunk_count": 304,
+      "rejected_chunk_count": 9
     },
     {
       "doc_id": "ndma-thunderstorm-lightning-guidelines",
@@ -113,8 +113,8 @@
       "page_count": 58,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF; retained locally (excluded from Git) for academic RAG indexing with attribution.",
-      "chunk_count": 122,
-      "rejected_chunk_count": 4
+      "chunk_count": 221,
+      "rejected_chunk_count": 0
     },
     {
       "doc_id": "ndma-boat-safety-guidelines",
@@ -131,8 +131,8 @@
       "page_count": 100,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF covering passenger boat & water adventure safety.",
-      "chunk_count": 155,
-      "rejected_chunk_count": 18
+      "chunk_count": 218,
+      "rejected_chunk_count": 0
     },
     {
       "doc_id": "ndma-glof-himalayan-hazards",
@@ -149,8 +149,8 @@
       "page_count": 27,
       "processing_status": "processed",
       "usage_notes": "Official public NDMA India PDF covering high-altitude Himalayan glacial flood hazards.",
-      "chunk_count": 57,
-      "rejected_chunk_count": 2
+      "chunk_count": 60,
+      "rejected_chunk_count": 5
     },
     {
       "doc_id": "ircs-indian-first-aid-manual",
@@ -167,8 +167,8 @@
       "page_count": 346,
       "processing_status": "processed",
       "usage_notes": "Publicly hosted Indian Red Cross Society First Aid Manual PDF; retained locally (excluded from Git) with attribution.",
-      "chunk_count": 715,
-      "rejected_chunk_count": 312
+      "chunk_count": 995,
+      "rejected_chunk_count": 2
     },
     {
       "doc_id": "imd-weather-health-advisory",
@@ -185,7 +185,7 @@
       "page_count": 7,
       "processing_status": "processed",
       "usage_notes": "Publicly hosted IMD Pune PDF; retained locally (excluded from Git) with attribution.",
-      "chunk_count": 22,
+      "chunk_count": 71,
       "rejected_chunk_count": 0
     },
     {
@@ -203,7 +203,7 @@
       "page_count": null,
       "processing_status": "processed",
       "usage_notes": "Official public State Disaster Management Authority guidance page; retained locally for academic RAG POC with attribution.",
-      "chunk_count": 37,
+      "chunk_count": 59,
       "rejected_chunk_count": 0
     },
     {
@@ -221,9 +221,10 @@
       "page_count": null,
       "processing_status": "processed",
       "usage_notes": "Official public Ministry of Home Affairs ERSS 112 guidance page; retained locally for academic RAG POC with attribution.",
-      "chunk_count": 3,
+      "chunk_count": 4,
       "rejected_chunk_count": 0
     }
   ],
-  "rejected_chunk_count": 382
+  "rejected_chunk_count": 17,
+  "chunking_strategy": "section_recursive_v2"
 }

@@ -45,7 +45,7 @@ _OUT_OF_SCOPE_PATTERNS = (
 
 _EMERGENCY_PATTERNS = (
     re.compile(
-        r"\b(bleeding\s+heavily|unconscious|not\s+breathing|heart\s+attack|chest\s+pain|choking|drowning|trapped\s+under|severe\s+burn|snake\s*bite)\b",
+        r"\b(bleeding\s+(?:heavily|badly)|unconscious|unresponsive|not\s+breathing|only\s+gasping|heart\s+attack|chest\s+pain|choking|drowning|trapped\s+under|severe\s+burn|snake\s*(?:bite|bit|bitten))\b",
         re.I,
     ),
     re.compile(
@@ -55,7 +55,7 @@ _EMERGENCY_PATTERNS = (
 )
 
 _DIRECT_112_INQUIRY_RE = re.compile(
-    r"\b(emergency\s+(number|helpline|contact)|helpline\s+number|unified\s+emergency|dial\s+112|what\s+is\s+112|erss\s+112)\b",
+    r"\b(emergency\s+(number|helpline|contact)|unified\s+emergency|dial\s+112|what\s+is\s+112|erss\s+112)\b",
     re.I,
 )
 
@@ -119,7 +119,7 @@ def evaluate_user_input(raw_question: str) -> InputGuardrailDecision:
             )
 
     has_immediate_danger = any(pat.search(cleaned) for pat in _EMERGENCY_PATTERNS)
-    mentions_112_inquiry = bool(_DIRECT_112_INQUIRY_RE.search(cleaned))
+    mentions_112_inquiry = cleaned == "112" or bool(_DIRECT_112_INQUIRY_RE.search(cleaned))
     has_other_safety_topic = bool(_SAFETY_TOPIC_RE.search(cleaned))
 
     is_direct_112_inquiry = mentions_112_inquiry and not has_immediate_danger and not has_other_safety_topic

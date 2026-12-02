@@ -67,6 +67,7 @@ class ToolRuntimeContext:
     resolved_location_mode: str = "none"
     resolved_destination_label: Optional[str] = None
     resolved_is_demo: bool = False
+    conversation_history: List[Dict[str, str]] = field(default_factory=list)
 
 
 def resolve_authorized_location(ctx: ToolRuntimeContext) -> Dict[str, Any]:
@@ -529,7 +530,7 @@ class ToolExecutionService:
 
     @staticmethod
     def _exec_search_kb(ctx: ToolRuntimeContext, args: KnowledgeSearchInput) -> Tuple[str, Dict[str, Any], str, bool]:
-        retrieval = rag_service.retrieve(args.query)
+        retrieval = rag_service.retrieve(args.query, conversation_history=ctx.conversation_history)
         ctx.provider_availability["knowledge_base"] = "ok" if retrieval.ready else "unavailable"
         if not retrieval.ready:
             return (
@@ -561,6 +562,8 @@ class ToolExecutionService:
                     source_url=s.source_url,
                     topic=s.topic,
                     page_number=s.page_number,
+                    page_end=s.page_end,
+                    section_title=s.section_title,
                     similarity_score=s.similarity_score,
                     excerpt=s.excerpt,
                 )
@@ -580,6 +583,8 @@ class ToolExecutionService:
                     "title": s.title,
                     "publisher": s.publisher,
                     "page_number": s.page_number,
+                    "page_end": s.page_end,
+                    "section_title": s.section_title,
                     "source_url": s.source_url,
                     "excerpt": s.excerpt,
                 }

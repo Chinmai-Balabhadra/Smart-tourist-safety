@@ -4,11 +4,54 @@ import re
 from typing import Any, Dict, List, Optional, Set
 
 from app.core.config import get_settings
+from app.services.guardrail_service import evaluate_user_input
 from app.services.embedding_service import embedding_service
 from app.services.vector_store_service import VectorStoreService, vector_store_service
 
 
 logger = logging.getLogger(__name__)
+
+_TOPIC_RE = re.compile(r"\b(flood\w*|earth\s*quake\w*|land\s*slide\w*|lightn?ing|lightening|thunder\w*|heat\w*|cold|hypothermia|frost\w*|avalanche\w*|cyclone\w*|glof|boat\w*|snake\w*|bite\w*|bit|bleed\w*|burn\w*|chok\w*|cpr|resuscitation|drown\w*|faint\w*|fracture\w*|broken|nosebleed|recovery|unconscious|breathing|first\s*aid)\b", re.I)
+_FOLLOWUP_RE = re.compile(r"\b(it|its|that|this|those|them|also|and|avoid|symptoms|children|steps|precautions)\b", re.I)
+
+
+def _retrieval_query(query: str, history: Optional[List[Dict[str, str]]] = None) -> str:
+    """Normalize common spellings and resolve only topic-less follow-ups."""
+    if not _TOPIC_RE.search(query) and _FOLLOWUP_RE.search(query):
+        for turn in reversed((history or [])[-6:]):
+            if turn.get("role") != "user":
+                continue
+            previous = str(turn.get("content") or "")[:500]
+            if evaluate_user_input(previous).allowed and _TOPIC_RE.search(previous):
+                query = previous + "\nFollow-up: " + query
+                break
+    for pattern, replacement in (
+        (r"\bsnakebite\b", "snake bite"),
+        (r"\bearth\s+quake\b", "earthquake"),
+        (r"\bland\s+slide\b", "landslide"),
+        (r"\blightening\b", "lightning"),
+        (r"\bsnake\s+bit(?:e|ten)?\b", "snake bite"),
+        (r"\bdog\s+bit(?:ten)?\b", "dog bite"),
+        (r"\bfaints?\b", "fainting unconsciousness first aid"),
+        (r"\bcpr\b", "CPR cardiopulmonary resuscitation"),
+    ):
+        query = re.sub(pattern, replacement, query, flags=re.I)
+    if re.search(r"\bwater\b.*\brising\b|\brising\b.*\bwater\b", query, re.I):
+        query += " flash flood safety"
+    return query
+
+
+def _static_coverage_message(query: str) -> Optional[str]:
+    current = bool(re.search(r"\b(now|today|currently|current|live|right now|available|availability)\b", query, re.I))
+    if current and re.search(r"\b(beds?|icu|capacity|opening hours|open hospital)\b", query, re.I):
+        return "The safety documents cannot verify current hospital beds or capacity. Use Nearby Help to find facilities, then contact the facility to confirm availability."
+    if current and re.search(r"\b(weather|temperature|forecast|rain forecast)\b", query, re.I):
+        # General precautions for current conditions remain answerable.
+        if not re.search(r"\b(safe|safety|precaution|protect|avoid|prepare|should|stay)\b", query, re.I):
+            return "The safety documents do not contain live weather. Open Safety & Weather for current conditions; I can help with weather precautions from the safety guides."
+    if current and re.search(r"\b(road|highway|route)\b.*\b(open|closed|closure|status)\b", query, re.I):
+        return "The safety guides cannot confirm current road closures. Check the latest local authority or road operator advisory before travelling."
+    return None
 
 _ADMIN_NOISE_RE = re.compile(
     r"\b("
@@ -74,6 +117,8 @@ class RetrievedSource:
     page_number: Optional[int]
     similarity_score: float
     excerpt: str
+    section_title: Optional[str] = None
+    page_end: Optional[int] = None
 
 
 @dataclass
@@ -102,7 +147,8 @@ class RagService:
         *,
         top_k: Optional[int] = None,
         similarity_threshold: Optional[float] = None,
-        max_context_chars: int = 3800,
+        max_context_chars: int = 6000,
+        conversation_history: Optional[List[Dict[str, str]]] = None,
     ) -> RetrievalResult:
         settings = get_settings()
         k = top_k if top_k is not None else settings.rag_top_k
@@ -122,6 +168,13 @@ class RagService:
                 detail="Question cannot be empty.",
             )
 
+        coverage_message = _static_coverage_message(cleaned)
+        if coverage_message:
+            return RetrievalResult(True, True, [], "", coverage_message)
+        cleaned = _retrieval_query(cleaned, conversation_history)
+        if not _TOPIC_RE.search(cleaned) and _FOLLOWUP_RE.search(cleaned) and len(cleaned.split()) <= 7:
+            return RetrievalResult(True, True, [], "", "Which situation do you mean - for example a flood, earthquake, cold weather, or a first-aid problem?")
+
         store_status = self._store.status()
         if not store_status["ready"]:
             return RetrievalResult(
@@ -132,8 +185,12 @@ class RagService:
                 detail=store_status.get("error") or "Knowledge base index is unavailable.",
             )
 
-        query_vec = self._embedder.embed_query(cleaned)
-        raw_hits = self._store.search(query_vec, top_k=max(k * 5, 20))
+        try:
+            query_vec = self._embedder.embed_query(cleaned)
+            raw_hits = self._store.search(query_vec, top_k=max(k * 15, 60), lexical_query=cleaned)
+        except (RuntimeError, ValueError, OSError) as exc:
+            logger.warning("Local RAG search unavailable (%s)", type(exc).__name__)
+            return RetrievalResult(False, True, [], "", "Local knowledge-base search is unavailable. Ask an administrator to verify the saved index and cached embedding model.")
 
         selected: List[RetrievedSource] = []
         selected_shingles: List[Set[str]] = []
@@ -153,11 +210,16 @@ class RagService:
                 continue
 
             doc_id = str(meta.get("doc_id") or "")
-            if per_doc_counts.get(doc_id, 0) >= 2 and len(raw_hits) > k:
+            if per_doc_counts.get(doc_id, 0) >= max(3, k - 1) and len(raw_hits) > k:
                 continue
 
-            if total_chars + len(text) > max_context_chars and selected:
-                break
+            page_info = f", Page {meta['page_number']}" if meta.get("page_number") is not None else ""
+            if meta.get("page_end") is not None and meta.get("page_end") != meta.get("page_number"):
+                page_info += f"-{meta['page_end']}"
+            section_info = f" | Section: {meta['section_title']}" if meta.get("section_title") else ""
+            block_chars = len(f"[S{len(selected) + 1}] Title: {meta.get('title') or 'Authoritative Safety Document'} | Publisher: {meta.get('publisher') or 'Official Source'}{page_info}{section_info}\nExcerpt: {text}") + (2 if selected else 0)
+            if total_chars + block_chars > max_context_chars:
+                continue
 
             selected_shingles.append(shingles)
             per_doc_counts[doc_id] = per_doc_counts.get(doc_id, 0) + 1
@@ -174,9 +236,11 @@ class RagService:
                     page_number=meta.get("page_number"),
                     similarity_score=round(float(score), 4),
                     excerpt=text,
+                    section_title=meta.get("section_title"),
+                    page_end=meta.get("page_end"),
                 )
             )
-            total_chars += len(text)
+            total_chars += block_chars
             if len(selected) >= k:
                 break
 
@@ -195,8 +259,11 @@ class RagService:
         blocks: List[str] = []
         for src in selected:
             page_info = f", Page {src.page_number}" if src.page_number is not None else ""
+            if src.page_end is not None and src.page_end != src.page_number:
+                page_info += f"-{src.page_end}"
+            section_info = f" | Section: {src.section_title}" if src.section_title else ""
             blocks.append(
-                f"[{src.source_id}] Title: {src.title} | Publisher: {src.publisher}{page_info}\n"
+                f"[{src.source_id}] Title: {src.title} | Publisher: {src.publisher}{page_info}{section_info}\n"
                 f"Excerpt: {src.excerpt}"
             )
 

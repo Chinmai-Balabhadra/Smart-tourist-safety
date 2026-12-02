@@ -272,7 +272,7 @@ def _format_collected_agent_results(agent_name: str, ctx: ToolRuntimeContext) ->
     if agent_name == "knowledge_agent":
         if ctx.tool_outcomes.get("search_knowledge_base") == "ok" and ctx.collected_sources:
             return " ".join(
-                f"[{s.source_id}] {s.title}: {s.excerpt[:200]}" for s in ctx.collected_sources[:2]
+                f"[{s.source_id}] {s.title}: {s.excerpt}" for s in ctx.collected_sources[:2]
             )
         return (
             "Grounded safety guidance is currently unavailable because knowledge base retrieval did not "
@@ -668,6 +668,7 @@ class MultiAgentOrchestrator:
         ctx: ToolRuntimeContext,
     ) -> Dict[str, Any]:
         settings = get_settings()
+        ctx.conversation_history = history or []
         execution_id = f"AGT-{uuid.uuid4().hex[:12].upper()}"
         t_start = time.monotonic()
         if ctx.deadline_mono <= 0:

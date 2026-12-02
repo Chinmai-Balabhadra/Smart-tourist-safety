@@ -37,6 +37,19 @@ class _FakeEmbedder:
         return vec
 
 
+def test_status_reports_actual_index_counts_instead_of_stale_db_metadata():
+    from app.routers.assistant import get_assistant_status
+
+    db = SimpleNamespace(scalars=lambda statement: SimpleNamespace(all=lambda: [SimpleNamespace(processing_status="processed", chunk_count=999)]))
+    cfg = SimpleNamespace(is_gemini_configured=False, gemini_model="test", rag_embedding_model="test")
+    for ready in (True, False):
+        status = dict(ready=ready, vector_count=3753 if ready else 0, dimension=384, index_meta=dict(document_count=12), error=None)
+        with patch("app.routers.assistant.get_settings", return_value=cfg), patch("app.routers.assistant.vector_store_service.status", return_value=status):
+            result = get_assistant_status(db=db, _=None)
+        assert result.total_chunks == (3753 if ready else 0)
+        assert result.indexed_documents == (12 if ready else 0)
+
+
 def test_gemini_configuration_detection_rejects_placeholders():
     empty_cfg = Settings(
         DATABASE_PASSWORD="test",
@@ -201,6 +214,8 @@ def test_rag_retrieval_threshold_and_insufficient_context(tmp_path):
                 "source_url": "https://ndma.gov.in/1",
                 "topic": "landslide",
                 "page_number": 4,
+                "page_end": 5,
+                "section_title": "Landslide precautions",
                 "text": "Evacuate landslide zones if cracks appear on slopes.",
             }
         ],
@@ -216,6 +231,10 @@ def test_rag_retrieval_threshold_and_insufficient_context(tmp_path):
     assert ok_res.ready is True
     assert ok_res.insufficient_context is False
     assert ok_res.sources[0].source_id == "S1"
+    assert ok_res.sources[0].page_end == 5
+    assert ok_res.sources[0].section_title == "Landslide precautions"
+    assert "Page 4-5" in ok_res.context_block
+    assert "Section: Landslide precautions" in ok_res.context_block
 
     low_res = rag.retrieve("Tell me about unrelated quantum physics", similarity_threshold=0.5)
     assert low_res.ready is True
@@ -339,7 +358,7 @@ def test_multi_citation_bracket_consistency_and_unsupported_withholding(tmp_path
     assert "[S2]" in cleaned and "[S3]" in cleaned and "[S4]" in cleaned
     assert "[S99]" not in cleaned
 
-    # If Gemini outputs ONLY invalid citations, answer must be withheld as insufficient_context
+    # Invalid generated claims are withheld while complete source excerpts remain usable.
     store = VectorStoreService(store_dir=tmp_path / "vs_cit")
     store.build_and_save(
         vectors=np.array([[1.0, 0.0, 0.0, 0.0]], dtype=np.float32),
@@ -376,9 +395,15 @@ def test_multi_citation_bracket_consistency_and_unsupported_withholding(tmp_path
             text="Unsupported factual claim [S99]."
         )
         res = svc.answer_question(question="What should I do during a landslide?")
-        assert res.status == "insufficient_context"
-        assert res.insufficient_context is True
-        assert res.sources == []
+        assert res.status == "service_unavailable"
+        assert res.insufficient_context is False
+        assert res.sources
+        assert "Unsupported factual claim" not in res.answer
+        assert "Evacuate landslide zones during heavy rain." in res.answer
+        mock_client_cls.return_value.models.generate_content.return_value = SimpleNamespace(text="An uncited model answer.")
+        uncited = svc.answer_question(question="What should I do during a landslide?")
+        assert "An uncited model answer" not in uncited.answer
+        assert uncited.cited_source_ids == ["S1"]
 
 
 def test_deterministic_112_mixed_emergency_and_sos_wording(tmp_path):

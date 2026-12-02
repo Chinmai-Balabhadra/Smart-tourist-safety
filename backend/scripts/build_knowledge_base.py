@@ -84,6 +84,8 @@ def main() -> None:
     updated_docs, chunks = document_ingestion_service.ingest_knowledge_base(
         kb_root=kb_root,
         tokenizer=tokenizer,
+        max_sequence_length=max_seq,
+        progress=lambda message: print(message, flush=True),
     )
     for d in updated_docs:
         print(f"  - {d['doc_id']}: status={d['processing_status']} chunks={d.get('chunk_count', 0)}")

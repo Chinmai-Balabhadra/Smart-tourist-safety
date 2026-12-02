@@ -63,9 +63,8 @@ def get_assistant_status(
 ) -> AssistantStatusResponse:
     settings = get_settings()
     vs = vector_store_service.status()
-    docs = db.scalars(select(KnowledgeDocument)).all()
-    indexed_docs = sum(1 for d in docs if d.processing_status == "processed")
-    total_chunks = sum(d.chunk_count for d in docs) or vs["vector_count"]
+    indexed_docs = int(vs["index_meta"].get("document_count", 0)) if vs["ready"] else 0
+    total_chunks = int(vs["vector_count"]) if vs["ready"] else 0
     return AssistantStatusResponse(
         gemini_configured=settings.is_gemini_configured,
         gemini_model=settings.gemini_model,
@@ -132,6 +131,8 @@ def chat_with_assistant(
             source_url=s.source_url,
             topic=s.topic,
             page_number=s.page_number,
+            page_end=s.page_end,
+            section_title=s.section_title,
             similarity_score=s.similarity_score,
             excerpt=s.excerpt,
         )
